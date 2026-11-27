@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Medir volume · Artes e Pensamento</title>
+<!-- Mede o volume dos sons das cenas (sons.js) fora de tempo real e calcula o ganho de cada uma. Metas (as das outras cenas
+     da Arena): -25 LUFS de 7 a 4, -22 de 3 a 1, -16 no zero; pico até 0,85. Loudness: filtro K (BS.1770, 48 kHz), máximo
+     em janelas de 0,4 s. Cada medida é a média de 3 renderizações (os sons têm partes sorteadas).
+     ?verificar=1 toca com o ganho gravado em sons.js (como no jogo) e confere o resultado contra as metas; além disso, em
+     todos os modos: "grave" (quanto da energia fica abaixo de 120 Hz, que a TV quase não toca), "ataque" (ms até o som
+     começar, para conferir que ele cai no tempo do número) e "ruim" (NaN, silêncio).
+     O resultado vai por POST para servidor.py (?pronto=1 só mostra na página). -->
+<script src="sons.js"></script>
+<pre id="saida">medindo…</pre>
+<script>
+const q = new URLSearchParams(location.search), SR = 48000, REPETE = +(q.get("rep") || 3), VERIFICAR = q.has("verificar");  // ?rep=6: mais renderizações
+function biquad(x, b, a) {
+  const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const v = b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+  return y;
+}
+const kw = x => biquad(biquad(x, [1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, .73248077421585]),
+                       [1, -2, 1], [1, -1.99004745483398, .99007225036621]);
+// Passa-baixa de 2ª ordem (RBJ) em 120 Hz, para medir o grave.
+const passaBaixa = (() => { const w = 2 * Math.PI * 120 / SR, al = Math.sin(w) / (2 * Math.SQRT1_2), c = Math.cos(w), a0 = 1 + al;
+  return x => biquad(x, [(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0], [1, -2 * c / a0, (1 - al) / a0]); })();
+async function render(tocar, dur) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(SR * dur), SR);
+  ARSOM.medir.usar(ctx); tocar();
+  const b = await ctx.startRendering();
+  return [b.getChannelData(0), b.getChannelData(1)];
+}
+function medida([L, R]) {
+  let pico = 0, nan = false;
+  for (const c of [L, R]) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]); if (v !== v) nan = true; else if (v > pico) pico = v; }
+  const a = kw(L), b = kw(R), n = a.length, acc = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) acc[i + 1] = acc[i] + a[i] * a[i] + b[i] * b[i];
+  const W = Math.round(.4 * SR), H = Math.round(.1 * SR); let max = -Infinity;
+  for (let i = 0; i + W <= n; i += H) max = Math.max(max, -0.691 + 10 * Math.log10((acc[i + W] - acc[i]) / W + 1e-12));
+  const mono = new Float32Array(n); for (let i = 0; i < n; i++) mono[i] = (L[i] + R[i]) / 2;
+  const baixo = passaBaixa(mono); let eb = 0, et = 0; for (let i = 0; i < n; i++) { eb += baixo[i] * baixo[i]; et += mono[i] * mono[i]; }
+  let ataque = -1; for (let i = 0; i < n; i++) if (Math.abs(mono[i]) > .1 * pico) { ataque = i / SR * 1000; break; }
+  let quando = 0; for (const c of [L, R]) for (let i = 0; i < c.length; i++) if (Math.abs(c[i]) === pico) quando = i / SR;
+  return { lufs: max, pico, quando, nan, grave: 10 * Math.log10(eb / (et || 1e-12) + 1e-12), ataque };
+}
+async function media(tocar, dur) {
+  let l = 0, p = 0, g = 0, at = 0, nan = false; const picos = [];
+  for (let r = 0; r < REPETE; r++) { const m = medida(await render(tocar, dur)); l += m.lufs / REPETE; p = Math.max(p, m.pico); g += m.grave / REPETE; at += m.ataque / REPETE; nan ||= m.nan;
+                                     picos.push([+m.pico.toFixed(3), +m.quando.toFixed(3)]); }
+  return { lufs: +l.toFixed(2), pico: +p.toFixed(3), picos, grave: +g.toFixed(1), ataque: Math.round(at), nan };
+}
+(async () => {
+  const res = [];
+  const SO = q.get("so")?.split(",").map(Number);
+  for (let i = 0; i < ARSOM.NOMES.length; i++) {
+    if (SO && !SO.includes(i)) continue;
+    const seg = {};
+    for (let s = 7; s >= 1; s--) seg[s] = await media(() => ARSOM.medir.segundo(i, s, VERIFICAR), 1.6);
+    const zero = await media(() => ARSOM.medir.zero(i, VERIFICAR), 3.4);
+    const ruim = [...Object.entries(seg).map(([s, m]) => [s, m]), ["0", zero]].filter(([, m]) => m.nan || !(m.lufs > -60)).map(([s]) => s);
+    const picoS = Math.max(...Object.values(seg).map(m => m.pico));
+    if (VERIFICAR) {
+      const fora = [...Object.entries(seg).map(([s, m]) => [s, m.lufs - (+s >= 4 ? -25 : -22)]), ["0", zero.lufs + 16]].filter(([, d]) => Math.abs(d) > 1.5);
+      res.push({ nome: ARSOM.NOMES[i], ganho: ARSOM.medir.ganhos[i], seg, zero, picoSeg: picoS, picoZero: zero.pico,
+                 fora: Object.fromEntries(fora.map(([s, d]) => [s, +d.toFixed(1)])), ruim });
+    } else {
+      const precisa = Object.entries(seg).map(([s, m]) => (+s >= 4 ? -25 : -22) - m.lufs);
+      const gs = Math.min(Math.pow(10, precisa.reduce((a, b) => a + b, 0) / precisa.length / 20), .85 / picoS);
+      const gz = Math.min(Math.pow(10, (-16 - zero.lufs) / 20), .85 / zero.pico);
+      res.push({ nome: ARSOM.NOMES[i], ganho: [+gs.toFixed(2), +gz.toFixed(2)], seg, zero, ruim,
+                 depois: { seg: Object.fromEntries(Object.entries(seg).map(([s, m]) => [s, +(m.lufs + 20 * Math.log10(gs)).toFixed(1)])),
+                           zero: +(zero.lufs + 20 * Math.log10(gz)).toFixed(1), picoSeg: +(picoS * gs).toFixed(2), picoZero: +(zero.pico * gz).toFixed(2) } });
+    }
+    document.getElementById("saida").textContent = `medindo… ${i + 1} de ${ARSOM.NOMES.length}`;
+  }
+  document.getElementById("saida").textContent = JSON.stringify(res, null, 1);
+  if (!q.has("pronto")) fetch("/resultado", { method: "POST", body: JSON.stringify({ modo: VERIFICAR ? "verificar" : "medir", res }) });
+})();
+</script>
