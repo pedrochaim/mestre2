@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><script src="sons.js"></script><pre id="saida">…</pre>
+<script>
+// Teste de estresse dos picos: toca cada segundo (7 a 1) e o zero de cada cena 6 vezes, com o ganho gravado (como no
+// jogo), e guarda o maior pico e o zero medido em loudness (para conferir o ganho do zero de uma cena: ?zero=i).
+(async () => {
+  const q = new URLSearchParams(location.search), out = [];
+  const um = async (dur, f) => { const ctx = new OfflineAudioContext(2, Math.ceil(48000 * dur), 48000); HISOM.medir.usar(ctx); f();
+    const b = await ctx.startRendering(); let p = 0; [0, 1].forEach(c => { const L = b.getChannelData(c); for (let k = 0; k < L.length; k++) p = Math.max(p, Math.abs(L[k])); }); return p; };
+  const SO = q.get("so")?.split(",").map(Number);
+  for (let i = 0; i < HISOM.NOMES.length; i++) {
+    if (SO && !SO.includes(i)) continue;
+    const picos = {};
+    for (let s = 7; s >= 0; s--) { let p = 0; for (let r = 0; r < 6; r++) p = Math.max(p, await um(s ? 1.6 : 3.4, () => s ? HISOM.medir.segundo(i, s, true) : HISOM.medir.zero(i, true))); picos[s] = +p.toFixed(3); }
+    out.push({ nome: HISOM.NOMES[i], picos, maior: Math.max(...Object.values(picos)) });
+  }
+  fetch("/resultado", { method: "POST", body: JSON.stringify(out) });
+})();
+</script>

@@ -34,11 +34,8 @@ const classes = (html, re, f) => html.replace(re, f);
 
 // ---------------------------------------------------------------- 1. Cordel
 // Na feira, o cordelista imprime um folheto por segundo: o rolo passa a tinta na xilogravura e a capa sai com o número.
-// No segundo seguinte, a capa voa para o cordão e fica presa num prendedor, ao lado das outras. Embaixo, um verso por
-// segundo de uma setilha (a estrofe de sete versos do cordel). No zero, a capa diz FIM, como a última página dos folhetos,
-// e os sete balançam no cordão.
-const SETILHA = { 7: "Vou contar de sete a um", 6: "no cordão da minha feira,", 5: "cada folha tem um número", 4: "balançando a tarde inteira;",
-  3: "quando chegar no final", 2: "vem pergunta sem igual", 1: "pra cabeça mais ligeira.", 0: "— literatura de cordel —" };
+// No segundo seguinte, a capa voa para o cordão e fica presa num prendedor, ao lado das outras. No zero, a capa diz
+// FIM, como a última página dos folhetos, e os sete balançam no cordão.
 const PAPEL_COR = { 7: "#f3a6b4", 6: "#f6d36b", 5: "#a6d8ae", 4: "#a9c8ec", 3: "#f5b48a", 2: "#cdb6ea", 1: "#9fe0d6", 0: "#efe7d3" };
 const CAPA_COR = [110, 78];
 const slotCor = k => { const x = 26 + 28 * k, t = (x - 5.5) / 209; return [x, 11 + 34 * t * (1 - t)]; };
@@ -80,25 +77,20 @@ const cordel = {
     </g>
     <path class="cordao" d="M5.5 11 Q110 28 214.5 11"/>
     <g class="varal">${MINI_COR}</g>
-    <text class="leg verso" x="110" y="127" text-anchor="middle">${SETILHA[s]}</text>
   </svg></div>`, /class="folheto" data-k="(\d)"/g, (m, k) => `class="folheto${+k < 6 - s ? " pendurado" : ""}${+k === 6 - s ? " chega" : ""}" data-k="${k}"`),
   texto: s => s === 0 ? "FIM" : s,
   depois: (c, s) => {
     const svg = marcar(c, s);
     svg.querySelectorAll(".folheto").forEach(g => { const k = +g.dataset.k; g.classList.toggle("pendurado", k < 6 - s); g.classList.toggle("chega", k === 6 - s); });
-    svg.querySelector(".verso").textContent = SETILHA[s];
   },
 };
 
 // ---------------------------------------------------------------- 2. Dom Quixote e os moinhos
 // La Mancha, à tarde. Dom Quixote, em Rocinante e de lança em riste, galopa para o moinho achando que é um gigante; Sancho
-// Pança vem atrás, no burro. Embaixo, a conversa dos dois (do capítulo 8). Ele chega mais perto a cada segundo; nos três
+// Pança vem atrás, no burro. Ele chega mais perto a cada segundo; nos três
 // últimos, o vento aperta e as pás giram mais depressa. No zero, a lança bate na pá, quebra, e o cavaleiro sai voando.
 // O número está no sol.
 const X_QUI = { 7: 22, 6: 38, 5: 54, 4: 70, 3: 88, 2: 106, 1: 124, 0: 124 };
-const FALA_QUI = { 7: "Dom Quixote: “Lá estão trinta gigantes!”", 6: "Sancho: “Que gigantes, senhor?”", 5: "Dom Quixote: “Aqueles de braços compridos!”",
-  4: "Sancho: “São moinhos de vento!”", 3: "Dom Quixote: “Não fujais, covardes!”", 2: "Dom Quixote: “Por Dulcineia!”", 1: "Dom Quixote: “Avante, Rocinante!”",
-  0: "Sancho: “Eu bem que avisei…”" };
 const tQui = s => `translate(${X_QUI[s]}px,113px)`;
 const pernas = lista => lista.map(([x, y], k) => `<path class="perna" style="transform-origin:${x}px ${y}px;animation-delay:${(-k * .13).toFixed(2)}s" d="M${x} ${y} L${x} 0"/>`).join("");
 const PA_QUI = [0, 90, 180, 270].map(a => `<g transform="rotate(${a})"><path d="M0 -2 V-38" stroke="#3b2a1d" stroke-width="1.3"/>
@@ -154,18 +146,15 @@ const quixote = {
       <g class="lascas">${[[-6, -16, -120], [8, -20, 160], [12, -6, 90], [-2, -24, -200]].map(([dx, dy, r]) =>
         `<path class="lasca" style="--dx:${dx}px;--dy:${dy}px;--r:${r}deg" d="M33 -36.6 L38 -38"/>`).join("")}</g></g>
     </g>
-    <text class="leg" x="110" y="127" text-anchor="middle">${FALA_QUI[s]}</text>
     <text class="grito" x="150" y="40" text-anchor="middle">PLAFT!</text>
   </svg></div>`,
-  depois: (c, s) => { marcar(c, s); c.querySelector(".ar-qui .dupla").style.transform = tQui(s); c.querySelector(".ar-qui .leg").textContent = FALA_QUI[s]; },
+  depois: (c, s) => { marcar(c, s); c.querySelector(".ar-qui .dupla").style.transform = tQui(s); },
 };
 
 // ---------------------------------------------------------------- 3. A noite estrelada
 // A tela em branco ganha um pedaço do quadro por segundo, em pinceladas curtas, como Van Gogh pintava: o céu, as colinas,
 // a vila, a igreja, o redemoinho, as estrelas e, no 1, o cipreste. A lua, com o número, está lá desde o começo. No zero,
 // o céu gira, as estrelas pulsam e o cipreste balança.
-const ELEM_NOI = ["o céu", "as colinas", "a vila", "a igreja", "o redemoinho", "as estrelas", "o cipreste"];
-const LEG_NOI = s => s === 0 ? "A noite estrelada · Van Gogh, 1889" : `pintando ${ELEM_NOI[7 - s]}…`;
 // Pinceladas: traços curtos [x, y, ângulo, comprimento, ordem (0 a 1), cor], juntados num <path> por cor e por grupo de
 // atraso (a ordem vira o atraso em que o grupo aparece, dentro do segundo).
 function baldes(tracos, grupos = 8, atraso = .7) {
@@ -230,12 +219,10 @@ const noite = {
     <g class="lua" transform="translate(192 24)"><circle r="19" fill="#e9b740" opacity=".45"/><circle class="anel c" r="16.4"/><circle r="13" fill="#f4c94e"/>
       <path d="M-6 -11.4 A13 13 0 0 0 -6 11.4 A10.5 10.5 0 0 1 -6 -11.4 Z" fill="#fff0a4"/></g>
     <text class="num" x="193" y="25" text-anchor="middle" dominant-baseline="central">${s}</text>
-    <text class="leg" x="118" y="127" text-anchor="middle">${LEG_NOI(s)}</text>
   </svg></div>`, /class="el( cipreste)?" data-k="(\d)"/g, (m, c, k) => `class="el${c || ""}${s === 0 || +k < 7 - s ? " feita" : ""}${s > 0 && +k === 7 - s ? " nova" : ""}" data-k="${k}"`),
   depois: (c, s) => {
     const svg = marcar(c, s);
     svg.querySelectorAll(".el").forEach(g => { const k = +g.dataset.k; g.classList.toggle("feita", s === 0 || k < 7 - s); g.classList.toggle("nova", s > 0 && k === 7 - s); });
-    svg.querySelector(".leg").textContent = LEG_NOI(s);
   },
 };
 
@@ -258,7 +245,6 @@ function colunaCat(th) {
 }
 const ORDEM_CAT = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
 const CONT_CAT = { 8: 0, 7: 2, 6: 4, 5: 6, 4: 9, 3: 11, 2: 13, 1: 16, 0: 16 };
-const LEG_CAT = s => s === 0 ? "Catedral de Brasília · Oscar Niemeyer" : `${CONT_CAT[s]} de 16 colunas`;
 const COLUNAS_CAT = Array.from({ length: 16 }, (_, i) => { const th = (i + .5) * Math.PI / 8; return { th, cs: Math.cos(th), sn: Math.sin(th), o: ORDEM_CAT.indexOf(i), d: colunaCat(th) }; })
   .sort((a, b) => a.cs - b.cs);
 const colCat = c => `<path class="col ${c.cs < 0 ? "tras" : Math.abs(c.sn) > .7 ? "lado" : "frente"}" data-o="${c.o}" d="${c.d}"/>`;
@@ -294,7 +280,6 @@ const catedral = {
     <ellipse class="clarao" cx="${CAT.cx}" cy="78" rx="30" ry="34" fill="url(#ar-cat-luz)"/>
     ${COLUNAS_CAT.filter(c => c.cs >= 0).map(colCat).join("")}
     <text class="num" x="${CAT.cx}" y="85" text-anchor="middle" dominant-baseline="central">${s}</text>
-    <text class="leg" x="110" y="128" text-anchor="middle">${LEG_CAT(s)}</text>
   </svg></div>`, /class="col ([a-z]+)" data-o="(\d+)"/g, (m, l, o) => { const antes = CONT_CAT[s + 1], agora = CONT_CAT[s], nova = s > 0 && +o >= antes && +o < agora;
     return `class="col ${l}${s === 0 || +o < antes ? " feita" : ""}${nova ? " nova" : ""}"${nova ? ` style="--d:${((+o - antes) * .24).toFixed(2)}s"` : ""} data-o="${o}"`; }),
   depois: (c, s) => {
@@ -302,7 +287,6 @@ const catedral = {
     svg.querySelectorAll(".col").forEach(p => { const o = +p.dataset.o, nova = s > 0 && o >= antes && o < agora;
       p.classList.toggle("feita", s === 0 || o < antes); p.classList.toggle("nova", nova);
       if (nova) p.style.setProperty("--d", ((o - antes) * .24).toFixed(2) + "s"); });
-    svg.querySelector(".leg").textContent = LEG_CAT(s);
   },
 };
 
@@ -383,8 +367,6 @@ const beethoven = {
 // da plateia vão se apagando e a ribalta acende. No zero, a cortina abre e a soprano canta no foco de luz. O número
 // fica no medalhão dourado, em cima do palco.
 const OCUPA_TEA = { 8: 0, 7: .5, 6: .66, 5: .8, 4: .92, 3: 1, 2: 1, 1: 1, 0: 1 };
-const LEG_TEA = { 7: "o público vai chegando", 6: "cada um na sua poltrona", 5: "celular no silencioso, por favor", 4: "o oboé dá o lá e a orquestra afina",
-  3: "primeiro sinal", 2: "segundo sinal", 1: "terceiro sinal: silêncio!", 0: "abrem-se as cortinas" };
 const PLATEIA = (() => { const r = aleatorio(61), h = [];
   [[115, 0, 4.4], [124, 6, 5], [134, 0, 5.8]].forEach(([y, off, ra]) => { for (let x = -8 + off; x < 234; x += ra * 2.5) { const o = r();
     h.push(`<g class="pessoa" data-o="${o.toFixed(3)}" style="--b:${(r() * 1.4 + 1).toFixed(2)}s;--bd:${(-r() * 2).toFixed(2)}s">
@@ -444,10 +426,9 @@ const teatro = {
       <path d="M-6 -12 Q0 -17 6 -12" fill="#d4a23c" stroke="#7a5512" stroke-width=".8"/></g>
     <text class="num" x="110" y="15.6" text-anchor="middle" dominant-baseline="central">${s}</text>
     <g transform="translate(13 50)">${SINETA}</g><g transform="translate(207 50)">${SINETA}</g>
-    <text class="leg" x="110" y="128" text-anchor="middle">${LEG_TEA[s]}</text>
   </svg></div>`;
     const caixa = document.createElement("div"); caixa.innerHTML = html; classesPlateia(caixa.querySelector("svg"), s); return caixa.innerHTML; },
-  depois: (c, s) => { const svg = marcar(c, s); classesPlateia(svg, s); svg.querySelector(".leg").textContent = LEG_TEA[s]; },
+  depois: (c, s) => { const svg = marcar(c, s); classesPlateia(svg, s); },
 };
 
 // ---------------------------------------------------------------- 7. Ícaro
@@ -457,8 +438,6 @@ const teatro = {
 const ICA = { 7: [62, 90], 6: [76, 83], 5: [90, 76], 4: [105, 68], 3: [120, 60], 2: [135, 52], 1: [150, 45], 0: [150, 45] };
 const tIca = s => `translate(${ICA[s][0]}px,${ICA[s][1]}px)`;
 const tDed = s => `translate(${ICA[s][0] - 40}px,101px)`;
-const LEG_ICA = { 7: "Dédalo e Ícaro fogem de Creta", 6: "“Voe pelo meio, meu filho”", 5: "“nem perto do mar, nem perto do sol”", 4: "mas Ícaro sobe cada vez mais",
-  3: "o sol amolece a cera…", 2: "…e as penas se soltam", 1: "perto demais do sol!", 0: "e cai no mar, que ganha o nome dele" };
 const voador = barba => `<g class="asa-l"><path d="M1 -1.6 C-1 -9 -8 -16.5 -19 -19 C-15 -14.6 -13.4 -11 -13.6 -7.6 C-9 -7 -4.6 -4.4 -.6 .4 Z"/></g>
   <path d="M-4.5 -.2 L-17.5 -3.4 L-18 -1.6 L-5 2 Z"/><path d="M-4.4 1.2 L-15.6 4.6 L-15 6.2 L-3.8 3 Z"/>
   <ellipse cx="0" cy=".2" rx="6.4" ry="2.7" transform="rotate(-6)"/>
@@ -491,10 +470,8 @@ const icaro = {
     <g class="icaro" style="transform:${tIca(s)}"><g transform="scale(1.36)"><g class="cai"><g class="figura">${voador(false)}</g>${PLUMAS_ICA}</g></g></g>
     <g transform="translate(159 112)"><g class="respingo"><path d="M-10 0 C-8 -6 -4 -9 -2 -14 M10 0 C8 -6 4 -9 2 -14 M-4 0 C-3 -4 -1 -6 0 -9 M4 0 C3 -4 1 -6 0 -9" stroke="#1a0f08" stroke-width="1.4" fill="none"/>
       ${[[-12, -10], [-6, -16], [0, -19], [7, -15], [12, -9], [-2, -12]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="#efe3cc"/>`).join("")}</g></g>
-    <text class="leg" x="110" y="129" text-anchor="middle">${LEG_ICA[s]}</text>
   </svg></div>`,
-  depois: (c, s) => { marcar(c, s); c.querySelector(".ar-ica .icaro").style.transform = tIca(s); c.querySelector(".ar-ica .dedalo").style.transform = tDed(s);
-    c.querySelector(".ar-ica .leg").textContent = LEG_ICA[s]; },
+  depois: (c, s) => { marcar(c, s); c.querySelector(".ar-ica .icaro").style.transform = tIca(s); c.querySelector(".ar-ica .dedalo").style.transform = tDed(s); },
 };
 
 // ---------------------------------------------------------------- 8. A caverna de Platão
@@ -503,8 +480,6 @@ const icaro = {
 // segundo, alguém passa levando um recorte do número, e a sombra dele, grande, desliza na parede: é o número da
 // contagem. No zero, as correntes de um prisioneiro se soltam, ele se levanta e se vira, e a luz do sol entra pela boca
 // da caverna.
-const LEG_CAV = { 7: "prisioneiros acorrentados desde a infância", 6: "atrás deles, uma fogueira", 5: "entre os dois, passam objetos",
-  4: "eles só veem as sombras na parede", 3: "e acham que as sombras são o real", 2: "até que um deles se solta…", 1: "…e olha para trás", 0: "e sai para a luz do sol" };
 const preso = (x, k) => `<g transform="translate(${x} 105)"><g class="preso" data-k="${k}"><g class="sentado">
     <path d="M-6.5 0 C-7.2 -5 -6.4 -10.4 -3.2 -12.6 C-1 -14 1.6 -13.4 2.4 -11 L3.6 -6.4 C5.4 -9.4 8.4 -10 10.2 -8.4 L12.2 -1.4 L12.4 0 Z"/>
     <circle cx=".4" cy="-16.2" r="3.1"/><path class="corrente" d="M2 -13.6 C5 -10 6.4 -5 7.4 0"/></g>
@@ -542,20 +517,18 @@ const caverna = {
     <rect x="64" y="92" width="50" height="13" fill="#4b3320"/><path d="M64 96.4 H114 M64 100.8 H114 M74 92 V96.4 M90 92 V96.4 M104 92 V96.4 M68 96.4 V100.8 M84 96.4 V100.8 M98 96.4 V100.8 M78 100.8 V105 M94 100.8 V105 M110 100.8 V105" stroke="#33220f" stroke-width=".5"/>
     <g class="presos">${preso(128, 0)}${preso(146, 1)}${preso(164, 2)}</g>
     <path class="raio" d="M-4 -6 L52 -6 L178 106 L66 112 Z" fill="url(#ar-cav-raio)"/>
-    <text class="leg" x="110" y="127" text-anchor="middle">${LEG_CAV[s]}</text>
   </svg></div>`,
-  depois: (c, s) => { const svg = marcar(c, s); svg.querySelector(".recorte .mini").textContent = s; svg.querySelector(".leg").textContent = LEG_CAV[s]; },
+  depois: (c, s) => { const svg = marcar(c, s); svg.querySelector(".recorte .mini").textContent = s; },
 };
 
-// As fontes das cenas (no app, entram em FONTES de arena-contagem.js): o verso do cordel usa a Courier Prime, que o app
-// já carrega para o Cotidiano; a partitura usa a Georgia do sistema. Nenhuma fonte nova.
+// As fontes das cenas (no app, entram em FONTES de arena-contagem.js): a partitura usa a Georgia do sistema. Nenhuma
+// fonte nova.
 const FONTES = "";
 
 const CSS = `
 /* ---- Artes e Pensamento: as oito cenas (prefixo ar-). O estado de cada segundo sai do data-s do svg. */
 .contagem .ar svg { display: block; overflow: visible; width: calc(50 * var(--u)); max-width: 92cqw; height: auto; }
 .contagem .ar .num { font-weight: 900; fill: #fff; transform-box: fill-box; transform-origin: center; animation: ct-pulso 1s ease-out both; }
-.contagem .ar .leg { font: 700 6.4px var(--fonte, sans-serif); letter-spacing: .03em; fill: #f6ead6; paint-order: stroke; stroke: #000a; stroke-width: 1.6px; stroke-linejoin: round; }
 .contagem .ar .grito { font: 900 13px var(--fonte, sans-serif); fill: #FFD100; letter-spacing: .03em; paint-order: stroke; stroke: #000; stroke-width: 3px;
                        stroke-linejoin: round; opacity: 0; }
 .contagem.fim .ar .grito { animation: ar-grito .5s cubic-bezier(.2, 1.6, .4, 1) .25s both; transform-box: fill-box; transform-origin: center; }
@@ -596,8 +569,6 @@ const CSS = `
 .contagem.fim .ar-cor .folheto.pendurado { animation: ar-cor-balanca 1.4s ease-in-out .15s both; }
 @keyframes ar-cor-balanca { 0% { transform: rotate(var(--r)); } 20% { transform: rotate(calc(var(--r) + 12deg)); } 45% { transform: rotate(calc(var(--r) - 9deg)); }
   70% { transform: rotate(calc(var(--r) + 5deg)); } 100% { transform: rotate(var(--r)); } }
-.contagem .ar-cor .verso { font: 700 6.6px "Courier Prime", "Courier New", monospace; fill: #f8e9c8; stroke: none; }
-.contagem.fim .ar-cor .verso { fill: #FFD100; }
 
 /* 2. Dom Quixote */
 .contagem .ar-qui .num { font-size: 24px; fill: #6a3a10; }
@@ -622,7 +593,6 @@ const CSS = `
 .contagem.fim .ar-qui .cavaleiro { transform-box: fill-box; transform-origin: center; animation: ar-qui-voa 1.1s cubic-bezier(.25, .6, .45, 1) .14s both; }
 @keyframes ar-qui-voa { 0% { transform: none; } 30% { transform: translate(12px, -34px) rotate(-160deg); } 60% { transform: translate(22px, -24px) rotate(-300deg); }
   100% { transform: translate(24px, 3px) rotate(-450deg); } }
-.contagem .ar-qui .leg { fill: #3a240f; stroke: #f7e2b0; stroke-width: 1.4px; }
 
 /* 3. A noite estrelada */
 .contagem .ar-noi .tela { fill: #e6d8b8; }
@@ -653,8 +623,6 @@ const CSS = `
 @keyframes ar-noi-balanca { from { transform: skewX(-2.5deg); } to { transform: skewX(2.5deg); } }
 .contagem.fim .ar-noi .janela { animation: ar-noi-janela .6s ease-in-out var(--j) infinite alternate; }
 @keyframes ar-noi-janela { from { opacity: 1; } to { opacity: .45; } }
-.contagem .ar-noi .leg { fill: #fff3c4; stroke: #0c1530; stroke-width: 2px; }
-.contagem.fim .ar-noi .leg { fill: #FFD100; }
 
 /* 4. Catedral de Brasília */
 .contagem .ar-cat .col { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
@@ -671,7 +639,6 @@ const CSS = `
 .contagem.fim .ar-cat .sino-c { animation: ar-cat-sino .6s ease-in-out calc(.15s + var(--k) * .08s) 3; }
 @keyframes ar-cat-sino { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(26deg); } 75% { transform: rotate(-26deg); } }
 .contagem .ar-cat .num { font-size: 30px; paint-order: stroke; stroke: #12204a; stroke-width: 3px; stroke-linejoin: round; }
-.contagem.fim .ar-cat .leg { fill: #FFD100; }
 
 /* 5. A Quinta de Beethoven */
 .contagem .ar-bee .papel { fill: #f2e8d2; }
@@ -755,7 +722,6 @@ ${toque("ar-tea-3", [[2, 18], [30, 46], [60, 76]])}
 .contagem .ar-tea .nota-m { opacity: 0; }
 .contagem.fim .ar-tea .nota-m { animation: ar-tea-nota 1.6s ease-out var(--d) both; }
 @keyframes ar-tea-nota { from { opacity: 0; transform: translate(0, 0); } 20% { opacity: 1; } to { opacity: 0; transform: translate(var(--dx), -22px); } }
-.contagem.fim .ar-tea .leg { fill: #FFD100; }
 
 /* 7. Ícaro */
 .contagem .ar-ica .grega { fill: none; stroke: #1a0f08; stroke-width: 1.1; }
@@ -790,8 +756,6 @@ ${toque("ar-tea-3", [[2, 18], [30, 46], [60, 76]])}
 .contagem .ar-ica .respingo { opacity: 0; }
 .contagem.fim .ar-ica .respingo { transform-box: fill-box; transform-origin: 50% 100%; animation: ar-ica-respingo .7s ease-out .95s both; }
 @keyframes ar-ica-respingo { from { opacity: 1; transform: scale(.2); } 60% { opacity: 1; } to { opacity: 0; transform: scale(1.2); } }
-.contagem .ar-ica .leg { fill: #e58b3e; stroke: none; }
-.contagem.fim .ar-ica .leg { fill: #FFD100; }
 
 /* 8. A caverna de Platão */
 .contagem .ar-cav .chamas path { transform-box: fill-box; transform-origin: 50% 100%; animation: ar-cav-chama .21s ease-in-out infinite alternate; }
@@ -821,8 +785,6 @@ ${toque("ar-tea-3", [[2, 18], [30, 46], [60, 76]])}
 .contagem.fim .ar-cav :is(.sombra, .recorte, .sombras-presos) { animation: ar-some .5s .2s both; }
 .contagem.fim .ar-cav .brasa { animation: ar-cav-apaga 1s ease-out both; }
 @keyframes ar-cav-apaga { to { opacity: .3; } }
-.contagem .ar-cav .leg { fill: #f1d9b5; }
-.contagem.fim .ar-cav .leg { fill: #FFD100; }
 
 @media (prefers-reduced-motion: reduce) {
   .contagem .ar *, .contagem .ar *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }

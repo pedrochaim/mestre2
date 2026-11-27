@@ -1,0 +1,292 @@
+<title>Contagens de História</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800;900&family=Overpass+Mono:wght@600;700&display=swap">
+<style>
+/* Layout: a identidade Metrô do app (preto, Overpass, o azul de História). Em cima, o palco com a cena em tamanho de
+   jogo e com som, ao lado da ficha dela; embaixo, as cinco cenas em miniatura, mudas, todas no mesmo segundo. */
+:root {
+  --fundo: #000; --cartao: #0e0f12; --cartao-2: #16171b; --linha: #2A2D33; --texto: #F4F4F2; --suave: #A0A4AB;
+  --nat: #2F5BEA; --nat-fundo: #0d1a44; --nat-claro: #9fb4ff; --acento: #FFD100;
+  --fonte: "Overpass", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Overpass Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--fundo); color: var(--texto); font: 16px/1.55 var(--fonte); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--fundo); }
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.largura { max-width: 1180px; margin: 0 auto; }
+button { font: inherit; color: inherit; }
+button:focus-visible, .card:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: .9em; }
+
+/* Cabeçalho */
+header { padding-block: 36px 24px; }
+.sobre { font: 700 12px/1 var(--fonte); letter-spacing: .16em; text-transform: uppercase; color: var(--suave); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pilula { display: inline-block; background: var(--nat); color: #fff; border-radius: 6px; padding: 5px 9px 3px; font: 800 12px/1 var(--fonte); letter-spacing: .08em; text-transform: uppercase; }
+h1 { font: 900 clamp(2rem, 5.2vw, 3.5rem)/1.02 var(--fonte); letter-spacing: -.02em; margin: 18px 0 14px; text-wrap: balance; }
+h1 em { font-style: normal; color: var(--nat-claro); }
+.lede { max-width: 68ch; color: #d6d7da; font-size: 1.06rem; margin: 0; }
+.cobertura { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
+.cobertura li { border: 1px solid var(--linha); border-radius: 999px; padding: 5px 12px 3px; font-size: .88rem; color: #d6d7da; display: flex; gap: 8px; align-items: baseline; }
+.cobertura b { font-family: var(--mono); color: var(--nat); }
+
+/* Tocador: palco + ficha */
+.tocador { display: grid; gap: 18px 26px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 980px) { .tocador { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); } }
+.coluna-palco { display: grid; gap: 10px; min-width: 0; }
+.palco { position: relative; container-type: size; aspect-ratio: 16 / 9; width: 100%; max-width: 100%; overflow: hidden; border-radius: 12px;
+         border: 1px solid var(--linha);
+         background: repeating-linear-gradient(90deg, #ffffff06 0 1px, transparent 1px 8cqmin), repeating-linear-gradient(0deg, #ffffff06 0 1px, transparent 1px 8cqmin), #050506; }
+.palco.celular { aspect-ratio: 9 / 19.5; width: auto; height: min(76vh, 700px); justify-self: center; border-radius: 22px; }
+.ouvir { position: absolute; z-index: 3; left: 50%; bottom: 5%; transform: translateX(-50%); background: var(--acento); color: #000; border: 0; border-radius: 999px;
+         padding: 10px 18px 8px; font: 800 15px/1 var(--fonte); cursor: pointer; box-shadow: 0 6px 24px #000a; white-space: nowrap; }
+.controles { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ctl { background: var(--cartao-2); border: 1px solid var(--linha); border-radius: 10px; padding: 8px 12px 6px; cursor: pointer; line-height: 1.1; }
+.ctl:hover { border-color: #4a4e57; }
+.ctl[aria-pressed="true"] { background: var(--texto); color: #000; border-color: var(--texto); font-weight: 800; }
+.qual { flex: 1 1 180px; min-width: 0; padding: 0 4px; line-height: 1.2; }
+.qual b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qual small { color: var(--suave); font-size: .8rem; }
+.aparelho { display: flex; gap: 4px; }
+
+.ficha { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 20px; display: grid; gap: 12px; min-width: 0; }
+.ficha .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
+.chave { font: 700 12px/1 var(--mono); background: var(--nat-fundo); color: var(--nat-claro); border-radius: 6px; padding: 5px 7px 4px; }
+.sub { font: 700 12px/1.2 var(--fonte); letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+.ficha h2 { font: 900 1.7rem/1.1 var(--fonte); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.ficha .ideia { margin: 0; color: #e2e3e6; }
+.fatos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 2px 0 0; }
+.fatos dt { font: 700 11px/1.9 var(--fonte); letter-spacing: .12em; text-transform: uppercase; color: var(--suave); }
+.fatos dd { margin: 0; color: #d6d7da; font-size: .95rem; }
+.fatos .somnome { color: var(--texto); font-weight: 700; }
+.real { margin: 0; font-size: .9rem; color: var(--suave); border-left: 2px solid var(--nat); padding-left: 10px; }
+.atalhos { color: var(--suave); font-size: .8rem; margin: 0; }
+kbd { font: 600 .78rem var(--mono); border: 1px solid var(--linha); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: #d6d7da; }
+
+/* Miniaturas */
+.secao { padding-block: 34px 4px; }
+.secao h2 { font: 900 1.45rem/1.1 var(--fonte); margin: 0 0 6px; }
+.secao > p { margin: 0 0 16px; color: var(--suave); max-width: 70ch; }
+.grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); }
+.card { display: grid; gap: 0; text-align: left; background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; padding: 0; cursor: pointer; }
+.card:hover { border-color: #4a4e57; }
+.card[aria-current="true"] { border-color: var(--nat); box-shadow: 0 0 0 1px var(--nat); }
+.card .palco { border: 0; border-radius: 0; }
+.card .nome { padding: 9px 11px 10px; display: grid; gap: 3px; line-height: 1.25; }
+.card .nome b { font-size: .98rem; }
+.card .nome span { color: var(--suave); font-size: .8rem; }
+.card .nome .n { font: 700 11px/1 var(--mono); color: var(--nat-claro); }
+
+.passos { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; max-width: 80ch; color: #d6d7da; }
+.passos b { color: var(--texto); }
+footer { padding-block: 26px 44px; color: var(--suave); font-size: .85rem; }
+
+/* A contagem: o mesmo CSS de arena-contagem.js, com --u e as larguras medidos no palco (cqmin, cqw) em vez da tela. */
+.contagem { --u: 1.8cqmin; position: absolute; inset: 0; z-index: 1; pointer-events: none; display: grid; place-items: center; align-content: center;
+            overflow: hidden; font-family: var(--fonte); background: radial-gradient(ellipse at center, #000d 0%, #0008 50%, #0003 80%); }
+.contagem .cena { display: grid; justify-items: center; gap: calc(1.2 * var(--u)); position: relative; max-width: 96cqw; }
+.contagem .badge { border-radius: calc(.7 * var(--u)); padding: .25em .8em; font-size: calc(1.5 * var(--u)); font-weight: 800; }
+.contagem .rot { font-size: calc(2.2 * var(--u)); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #fff;
+                 text-shadow: 0 0 calc(2 * var(--u)) #000; text-align: center; }
+.contagem .num { font-weight: 900; color: #fff; line-height: .9; font-variant-numeric: tabular-nums; }
+@keyframes ct-pulso { 0% { transform: scale(1.22); } 60% { transform: scale(1); } 100% { transform: scale(.97); } }
+@keyframes ct-piscar { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+</style>
+
+<header class="gutter">
+  <div class="largura">
+    <div class="sobre"><span class="pilula">História</span><span>Arena · contagem da próxima pergunta</span></div>
+    <h1>Cinco contagens de <em>História</em>, com som</h1>
+    <p class="lede">Cinco cenas novas para a contagem de 7 a 0 antes de uma pergunta de História, cada uma com som próprio,
+      sintetizado na hora. Como nas outras de História, o número vem em algarismos romanos (o zero é N, de <i>nulla</i>), e não há
+      legenda embaixo. As cinco que já existem (pirâmide, Coliseu, relógio de sol, Muralha da China e religiões do mundo) continuam;
+      estas entram como <span class="mono">História|5</span> a <span class="mono">|9</span>. O volume de cada uma foi medido e conferido com o
+      ganho aplicado, para soar igual às outras transições.</p>
+    <ul class="cobertura" aria-label="Cenas por subtema" id="cobertura"></ul>
+  </div>
+</header>
+
+<main class="gutter"><div class="largura">
+  <section class="tocador" aria-label="Cena em tamanho de jogo">
+    <div class="coluna-palco">
+      <div class="palco" id="palco" role="img" aria-label="Contagem">
+        <div class="caixa" id="caixa"></div>
+        <button class="ouvir" id="ouvir" type="button">▶ Ouvir com som</button>
+      </div>
+      <div class="controles">
+        <button class="ctl" id="anterior" type="button" aria-label="Cena anterior">‹</button>
+        <div class="qual" id="qual"></div>
+        <button class="ctl" id="seguinte" type="button" aria-label="Cena seguinte">›</button>
+        <button class="ctl" id="repetir" type="button" title="Recomeçar do 7 (espaço)">↻ Do 7</button>
+        <button class="ctl" id="som" type="button" aria-pressed="false" title="Ligar ou desligar o som (S)">Som desligado</button>
+        <div class="aparelho" role="group" aria-label="Aparelho">
+          <button class="ctl" id="ver-tv" type="button" aria-pressed="true">Tela grande</button>
+          <button class="ctl" id="ver-celular" type="button" aria-pressed="false">Celular</button>
+        </div>
+      </div>
+    </div>
+    <article class="ficha" id="ficha" aria-live="polite"></article>
+  </section>
+
+  <section class="secao" aria-labelledby="h-todas">
+    <h2 id="h-todas">As cinco cenas</h2>
+    <p>Em miniatura e sem som, todas no mesmo segundo. Toque uma para vê-la em cima, em tamanho de jogo e com som.</p>
+    <div class="grade" id="grade"></div>
+  </section>
+
+  <section class="secao" aria-labelledby="h-app">
+    <h2 id="h-app">Para entrar no app</h2>
+    <ol class="passos">
+      <li><b>arena-contagem.js:</b> as cinco cenas num bloco à parte (prefixo <span class="mono">hx-</span>), somadas à lista <span class="mono">HISTORIA</span>
+        depois das cinco que existem; o CSS com <span class="mono">vmin</span> e <span class="mono">vw</span> no lugar de <span class="mono">cqmin</span> e <span class="mono">cqw</span>.
+        Nenhuma fonte nova (os romanos usam a Georgia do sistema).</li>
+      <li><b>arena-suspense.js:</b> <span class="mono">"História|5"</span> a <span class="mono">"|9"</span> em <span class="mono">SONS_CENAS</span>, com os ganhos medidos:
+        −25 LUFS de 7 a 4, −22 de 3 a 1 e −16 no zero, com pico abaixo de 0,85. As cinco de antes seguem com o som sorteado.</li>
+      <li><b>contagens.html:</b> os dez nomes de História na galeria.</li>
+    </ol>
+  </section>
+</div></main>
+
+<footer class="gutter"><div class="largura">Protótipo de 27/11/2026. Os arquivos estão em <span class="mono">prototipos/contagem_historia/</span>: cenas.js, sons.js e a medição de volume (medir.html).</div></footer>
+
+<script src="cenas.js"></script>
+<script src="sons.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const CENAS = HI.CENAS, SEG = 7, ZERO_MS = 3000;
+  const FICHAS = [
+    { ideia: "Os elefantes de Aníbal sobem a trilha nevada dos Alpes, um a mais por segundo; a coluna inteira avança a cada segundo, e o da frente leva Aníbal, de capa vermelha e elmo de bronze. Nos três últimos, nevasca. No zero, o primeiro chega ao passo, as nuvens se abrem, a luz da Itália aparece atrás das montanhas e ele ergue a tromba. O número está gravado na rocha.",
+      som: "Os passos pesados dos elefantes, um a mais por segundo, e o vento da montanha; nos três últimos, a nevasca e a trompa de guerra.",
+      zero: "As trompas em acorde, o brilho da luz e o barrido do elefante.",
+      real: "Em 218 a.C., na Segunda Guerra Púnica, o general cartaginês Aníbal atravessou os Alpes para atacar Roma pela Itália. Levava 37 elefantes, segundo Políbio; quase todos morreram no frio dos meses seguintes." },
+    { ideia: "Rio de Janeiro, 21 de abril de 1792. O cortejo atravessa a rua: o tambor, os soldados, Tiradentes de alva branca, com o crucifixo nas mãos, e o frade; a cada segundo, um passo adiante, com o povo olhando de costas. O céu escurece nos três últimos. No zero, a cena escurece e sobe a bandeira com o lema dos inconfidentes. A execução não aparece. O número está no relógio da torre.",
+      som: "O tambor abafado da marcha fúnebre, os passos dos soldados, o sino de finados e o povo murmurando; nos três últimos, o rufo crescendo.",
+      zero: "O rufo para; o sino grave, um acorde que sobe e a bandeira tremulando.",
+      real: "Joaquim José da Silva Xavier, o Tiradentes, foi enforcado no Rio de Janeiro em 21 de abril de 1792, depois da Inconfidência Mineira; hoje a data é feriado nacional. O lema “Libertas quæ sera tamen” (liberdade ainda que tardia), dos inconfidentes, está na bandeira de Minas Gerais." },
+    { ideia: "Às margens do Ipiranga, Dom Pedro a cavalo, no alto da colina; os dragões da guarda chegam a galope, um por segundo, e se alinham atrás dele; à esquerda, o carro de boi e o carreiro, como no quadro de Pedro Américo. Nos três últimos, Dom Pedro desembainha e ergue a espada. No zero, o sol se abre em raios, todos erguem as espadas e vem o grito. O número está no sol, e a contagem começa em VII, como o 7 de setembro.",
+      som: "O galope de cada dragão que chega, do lado de onde ele vem, e a corneta da cavalaria; nos três últimos, a caixa rufando e, no 3, a espada saindo da bainha.",
+      zero: "O grito de todos, na melodia das vogais de “Independência ou morte!”, a fanfarra, o tímpano e as espadas.",
+      real: "Dom Pedro proclamou a independência em 7 de setembro de 1822, às margens do riacho Ipiranga, em São Paulo. O quadro Independência ou Morte, de Pedro Américo, é de 1888 e está no Museu do Ipiranga; na viagem de verdade, ele montava uma besta, e não um cavalo. O Hino Nacional lembra a cena: “e o sol da liberdade, em raios fúlgidos, brilhou no céu da pátria nesse instante”." },
+    { ideia: "O arraial de Belo Monte, no sertão da Bahia. Diante da torre da Igreja Nova, Antônio Conselheiro, de camisolão azul e cajado, prega aos beatos, e o sino toca a cada segundo. No morro da Favela, o Exército prepara o canhão: chegam os soldados, a carga, a bala, a pontaria sobe e, no 1, o pavio acende. No zero, o tiro atinge a torre. O número está no sino.",
+      som: "O sino da torre, o canto dos beatos em lá menor e, no morro, o canhão sendo preparado: as rodas, os soldados, o soquete, a bala, a manivela da pontaria e o pavio chiando.",
+      zero: "O tiro, o assobio da bala, o impacto na torre e o sino batendo forte.",
+      real: "A Guerra de Canudos (1896–1897) opôs o arraial de Antônio Conselheiro ao Exército, que só venceu na quarta expedição. Os soldados acamparam no morro da Favela, nome de uma planta da caatinga, e daí veio a palavra favela. O canhão Whitworth que bombardeou as igrejas era chamado de Matadeira; Euclides da Cunha contou a guerra em Os Sertões (1902)." },
+    { ideia: "Na caatinga, o bando de Lampião se arruma para a foto de Benjamin Abrahão: a cada segundo chega um cangaceiro (Lampião primeiro, de óculos redondos, depois Maria Bonita) e toma o seu lugar. Nos três últimos, o fotógrafo ergue a bandeja do magnésio e todos ficam parados. No zero, o clarão do flash e a fumaça, e a cena vira uma foto sépia de bordas brancas. O número está na lateral da câmera de fole.",
+      som: "O xaxado, com a coronha batendo no chão e as alpercatas arrastadas, o pífano em ré mixolídio e os passos de quem chega; nos três últimos, a zabumba.",
+      zero: "O clique do obturador, o “fuff” do magnésio, o crepitar e a câmera de filmar rodando.",
+      real: "Virgulino Ferreira da Silva, o Lampião, comandou o cangaço no sertão até 1938, quando foi morto com Maria Bonita em Angico, Sergipe. Em 1936, o libanês Benjamin Abrahão fotografou e filmou o bando: são as únicas imagens em movimento de Lampião. O nome xaxado vem do som das alpercatas arrastadas no chão." },
+  ];
+
+  // O CSS das cenas, como instalarCss() do app.
+  const css = document.createElement("style"); css.textContent = HI.CSS; document.head.append(css);
+
+  // Subtemas cobertos.
+  const conta = {}; CENAS.forEach(c => conta[c.sub] = (conta[c.sub] || 0) + 1);
+  $("cobertura").innerHTML = Object.entries(conta).map(([s, n]) => `<li><b>${n}</b>${s}</li>`).join("");
+
+  // ---- Um palco: a mesma lógica de criarContagem() do app (o número trocado a cada segundo, depois(), "ultimos" e "fim").
+  // Os ids dos desenhos ganham um sufixo por palco, porque aqui há dez cenas na mesma página.
+  let palcos = 0;
+  function criarPalco(caixa, { comSom = false, relogio = null } = {}) {
+    const n = ++palcos, unico = h => h.replace(/(id="|url\(#|href="#)(hx-[\w-]+)/g, `$1$2-${n}`);
+    let i = 0, inicio = 0, seg = null, ativo = false;
+    const classes = s => { caixa.classList.toggle("ultimos", s <= 3); caixa.classList.toggle("fim", s === 0); };
+    function passo() {
+      if (!ativo) return;
+      const t = relogio ? relogio() : performance.now() - inicio;
+      const ms = SEG * 1000 - t;
+      if (!relogio && ms < -ZERO_MS) return recomecar();
+      const s = Math.max(0, Math.ceil(ms / 1000));
+      if (s === seg) return;
+      const e = CENAS[i];
+      if (seg === null || (relogio && s === SEG && seg === 0)) {
+        caixa.className = "contagem";
+        caixa.innerHTML = unico(e.html(s, Math.max(0, SEG - ms / 1000)));
+      } else {
+        const num = caixa.querySelector(".num"), novo = num.cloneNode(true);
+        novo.textContent = e.texto ? e.texto(s) : s;
+        num.replaceWith(novo);
+        e.depois?.(caixa, s);
+      }
+      classes(s);
+      seg = s;
+      if (comSom) HISOM.somContagem(s, i);
+    }
+    function recomecar() { inicio = performance.now(); seg = null; passo(); }
+    return {
+      passo,
+      abrir(k) { i = k; ativo = true; if (comSom) HISOM.pararContagem(); recomecar(); },
+      recomecar() { if (comSom) HISOM.pararContagem(); recomecar(); },
+      parar() { ativo = false; seg = null; caixa.innerHTML = ""; caixa.className = "caixa"; },
+      get ativo() { return ativo; },
+    };
+  }
+  const todos = [];
+  setInterval(() => todos.forEach(p => p.passo()), 50);
+
+  // ---- O palco grande, com som.
+  let atual = 0;
+  const grande = criarPalco($("caixa"), { comSom: true }); todos.push(grande);
+  function mostrarFicha() {
+    const c = CENAS[atual], f = FICHAS[atual];
+    $("ficha").innerHTML = `<p class="meta"><span class="chave">História|${atual + 5}</span><span class="sub">${c.sub}</span></p>
+      <h2>${c.nome}</h2><p class="ideia">${f.ideia}</p>
+      <dl class="fatos"><dt>Som</dt><dd><span class="somnome">${HISOM.NOMES[atual]}.</span> ${f.som}</dd><dt>No zero</dt><dd>${f.zero}</dd></dl>
+      <p class="real">${f.real}</p>
+      <p class="atalhos"><kbd>←</kbd> <kbd>→</kbd> trocam de cena, <kbd>espaço</kbd> recomeça do 7 e <kbd>S</kbd> liga o som.</p>`;
+    $("qual").innerHTML = `<b>${c.nome}</b><small>${atual + 1} de ${CENAS.length} · ${HISOM.NOMES[atual]}</small>`;
+    $("palco").setAttribute("aria-label", `Contagem de História: ${c.nome}`);
+    document.querySelectorAll(".card").forEach((b, k) => b.setAttribute("aria-current", String(k === atual)));
+  }
+  function escolher(k) { atual = (k + CENAS.length) % CENAS.length; mostrarFicha(); grande.abrir(atual); }
+  function marcarSom() {
+    const on = HISOM.somLigado() && somPronto;
+    $("som").textContent = on ? "Som ligado" : "Som desligado"; $("som").setAttribute("aria-pressed", String(on));
+    $("ouvir").hidden = on;
+  }
+  let somPronto = false;
+  async function ligar() { await HISOM.prepararSom(); somPronto = true; HISOM.ligarSom(true); marcarSom(); grande.recomecar(); }
+  $("ouvir").onclick = ligar;
+  $("som").onclick = () => { if (!somPronto || !HISOM.somLigado()) ligar(); else { HISOM.ligarSom(false); marcarSom(); } };
+  $("anterior").onclick = () => escolher(atual - 1);
+  $("seguinte").onclick = () => escolher(atual + 1);
+  $("repetir").onclick = () => grande.recomecar();
+  function aparelho(cel) {
+    $("palco").classList.toggle("celular", cel);
+    $("ver-tv").setAttribute("aria-pressed", String(!cel)); $("ver-celular").setAttribute("aria-pressed", String(cel));
+    grande.recomecar();
+  }
+  $("ver-tv").onclick = () => aparelho(false);
+  $("ver-celular").onclick = () => aparelho(true);
+  addEventListener("keydown", e => {
+    if (e.target.closest?.("input, textarea") || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowLeft") escolher(atual - 1);
+    else if (e.key === "ArrowRight") escolher(atual + 1);
+    else if (e.key === " " && !e.target.closest?.("button")) { e.preventDefault(); grande.recomecar(); }
+    else if (e.key === "s" || e.key === "S") $("som").click();
+  });
+
+  // ---- As miniaturas: mudas, no mesmo relógio (um ciclo de 10 s), só enquanto aparecem na tela.
+  const EPOCA = performance.now(), relogio = () => (performance.now() - EPOCA) % (SEG * 1000 + ZERO_MS);
+  $("grade").innerHTML = CENAS.map((c, k) => `<button class="card" type="button" data-k="${k}" aria-label="${c.nome}, ${c.sub}">
+      <div class="palco" aria-hidden="true"><div class="caixa"></div></div>
+      <div class="nome"><span class="n">História|${k + 5}</span><b>${c.nome}</b><span>${c.sub}</span></div></button>`).join("");
+  const minis = [...document.querySelectorAll(".card")].map((b, k) => {
+    const p = criarPalco(b.querySelector(".caixa"), { relogio }); todos.push(p);
+    b.onclick = () => { escolher(k); $("palco").scrollIntoView({ behavior: "smooth", block: "center" }); };
+    return p;
+  });
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
+    const p = minis[+e.target.dataset.k];
+    if (e.isIntersecting && !p.ativo) p.abrir(+e.target.dataset.k); else if (!e.isIntersecting && p.ativo) p.parar();
+  }), { rootMargin: "120px" }) : null;
+  document.querySelectorAll(".card").forEach((b, k) => io ? io.observe(b) : minis[k].abrir(k));
+
+  marcarSom();
+  escolher(0);
+})();
+</script>
