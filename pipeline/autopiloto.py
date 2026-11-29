@@ -89,10 +89,15 @@ def metas_texto(plano, canon):
     return metas
 
 
+def na_meta(p):
+    """A pergunta conta para as metas do jogo original? Desde 2026-11-29 (MANIFESTO §6 e §17, v0.97), o jogo original
+    só tem múltipla escolha: as abertas, tratadas à parte, e as exclusivas de uma coleção (modo Pokémon) ficam de fora."""
+    return not p.get("exclusiva") and p["tipo"] == "multipla"
+
+
 def progresso(banco, plano, canon):
     texto, figura = {}, {}
-    # As perguntas exclusivas de uma coleção (modo Pokémon) não contam para as metas do jogo original.
-    for p in (p for p in banco.perguntas if not p.get("exclusiva")):
+    for p in (p for p in banco.perguntas if na_meta(p)):
         alvo = figura if "imagem" in p else texto
         alvo[(p["tema"], p["subtema"])] = alvo.get((p["tema"], p["subtema"]), 0) + 1
     metas = metas_texto(plano, canon)
@@ -103,33 +108,21 @@ def progresso(banco, plano, canon):
         "catalogos": {c["id"]: (est_fig.get(c["id"], {}).get("registradas", 0), c["meta"]) for c in plano["catalogos"]},
         "total": sum(texto.values()) + sum(figura.values()),
         "total_figura": sum(figura.values()),
-        "total_multipla": sum(p["tipo"] == "multipla" for p in banco.perguntas if not p.get("exclusiva")),
+        "abertas": sum(p["tipo"] == "aberta" for p in banco.perguntas if not p.get("exclusiva")),
     }
 
 
-FOCO_MULTIPLA = False  # --foco-multipla
-
-
 def fracao_multipla(banco, plano, tema):
-    """Fração de múltipla escolha do próximo lote do tema: o que falta para a meta de múltipla sobre o que falta no
-    total. Assim cada tema caminha para metade aberta e metade múltipla (MANIFESTO §6, desde 2026-10-27), e um modo
-    só de múltipla escolha encontra perguntas em todos os temas. Com --foco-multipla, os lotes do tema saem só de
-    múltipla escolha enquanto ele tiver menos múltiplas que abertas, para chegar a 50/50 já no banco de hoje."""
-    alvo = plano["meta"]["fracao_multipla"]
-    meta = plano["temas"][tema]["texto"] + plano["temas"][tema]["figura"]
-    ps = [p for p in banco.perguntas if p["tema"] == tema and not p.get("exclusiva")]
-    m = sum(p["tipo"] == "multipla" for p in ps)
-    if FOCO_MULTIPLA and m < len(ps) - m:
-        return 1.0
-    falta_m, falta_a = max(0, meta * alvo - m), max(0, meta * (1 - alvo) - (len(ps) - m))
-    return falta_m / (falta_m + falta_a) if falta_m + falta_a else alvo
+    """Fração de múltipla escolha do próximo lote do tema. De 2026-10-27 a 2026-11-28, o jogo original buscava metade
+    aberta e metade múltipla; desde 2026-11-29 (MANIFESTO §6, v0.97), só tem múltipla escolha, e a fração é sempre 1."""
+    return 1.0
 
 
 def imprimir_progresso(prog, plano):
     meta_total = plano["meta"]["total"]
-    print(f"Banco: {prog['total']} de {meta_total} perguntas ({prog['total_figura']} com figura, meta "
-          f"{round(meta_total * plano['meta']['fracao_figura'])}; {prog['total_multipla']} de múltipla escolha, meta "
-          f"{round(meta_total * plano['meta']['fracao_multipla'])}).")
+    print(f"Banco: {prog['total']} de {meta_total} perguntas de múltipla escolha ({prog['total_figura']} com figura, "
+          f"meta {round(meta_total * plano['meta']['fracao_figura'])}). Abertas, à parte e fora das metas: "
+          f"{prog['abertas']}.")
     temas = {}
     for (t, s), (n, m) in prog["texto"].items():
         a = temas.setdefault(t, [0, 0])
@@ -148,10 +141,10 @@ MAX_CATALOGO_TEMA = 0.4  # nenhum catálogo passa de 40% das figuras do seu tema
 
 
 def por_subtema(banco):
-    """(total, com figura) de cada (tema, subtema) do jogo original."""
+    """(total, com figura) de cada (tema, subtema) do jogo original, só com as que contam para as metas (na_meta)."""
     cont = {}
     for p in banco.perguntas:
-        if not p.get("exclusiva"):
+        if na_meta(p):
             c = cont.setdefault((p["tema"], p["subtema"]), [0, 0])
             c[0] += 1
             c[1] += "imagem" in p
@@ -383,12 +376,11 @@ def main():
     ap.add_argument("--limite-sessao", type=float, default=95,
                     help="uso máximo da sessão de 5 horas, em %%, antes de esperar a renovação (100 = até a cota acabar)")
     ap.add_argument("--foco-multipla", action="store_true",
-                    help="lotes só de múltipla escolha nos temas com menos múltiplas que abertas")
+                    help="sem efeito desde 2026-11-29: o jogo original só tem múltipla escolha")
     ap.add_argument("--foco-subtemas", action="store_true",
                     help="texto para os subtemas menores e figuras para os subtemas com menos figuras")
     args = ap.parse_args()
-    global FOCO_MULTIPLA, FOCO_SUBTEMAS
-    FOCO_MULTIPLA = args.foco_multipla
+    global FOCO_SUBTEMAS
     FOCO_SUBTEMAS = args.foco_subtemas
     claude_cli.LIMITE_SESSAO = None if args.limite_sessao >= 100 else args.limite_sessao / 100
     catalogos = set(args.catalogos.split(",")) if args.catalogos else None
@@ -418,7 +410,7 @@ def main():
     trava()
     feitos, falhas = 0, {}
     diario("inicio", pid=os.getpid(), max=args.max, so=so, limite_sessao=claude_cli.LIMITE_SESSAO,
-           foco_multipla=FOCO_MULTIPLA, foco_subtemas=FOCO_SUBTEMAS)
+           foco_subtemas=FOCO_SUBTEMAS)
     try:
         while True:
             if PARAR.exists():

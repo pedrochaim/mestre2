@@ -32,7 +32,7 @@ Todos os comandos são rodados a partir da raiz do projeto.
 | `id` | ✔ | Único, minúsculo, sem acento, com `_`. Identifica a encomenda para sempre |
 | `tema`, `subtema` | ✔ | Exatamente como em `manifesto/temas_subtemas.json` |
 | `quantidade` | ✔ | Quantas perguntas gerar. Algumas serão descartadas pelo caminho. Padrão do projeto: **50**, para diluir o custo fixo de cada chamada (MANIFESTO §12) |
-| `multipla` | — | Quantas do tipo `multipla`. Padrão: 20% da quantidade |
+| `multipla` | — | Só nas encomendas exclusivas de uma coleção: quantas do tipo `multipla`. No jogo original, desde 2026-11-29, toda pergunta é `multipla` e o campo é ignorado |
 | `angulos_alvo` | — | Ângulos a priorizar |
 | `observacoes` | — | Instruções extras para o gerador |
 
@@ -112,6 +112,32 @@ Para ver o que aconteceu com as perguntas de uma encomenda, filtre o log pelo ca
 | Instruções específicas de cada etapa | `prompts/gerar.md`, `prompts/criticar.md`, `prompts/julgar_ancora.md` |
 | Formato das respostas do Claude | `esquemas/` (precisa acompanhar `manifesto/pergunta.schema.json`) |
 | Temas e subtemas | `manifesto/temas_subtemas.json` (só por acréscimo) |
+
+## Só múltipla escolha no jogo original (desde 2026-11-29)
+
+A Arena, o modo principal, só joga múltipla escolha. Por isso **o jogo original só tem perguntas `multipla`**, e as abertas são tratadas à parte (MANIFESTO §6 e §17, v0.97):
+
+- **Perguntas novas:** os esquemas do gerador e do redator de figuras só aceitam `multipla` nos lotes do jogo original (`bc.so_multipla`), e uma aberta que escape é descartada. As exclusivas de uma coleção seguem com as duas formas.
+- **Metas do autopiloto:** contam só as múltiplas (`na_meta` em `autopiloto.py`). As abertas ficam fora delas, mas continuam contando na saturação por âncora e na checagem de repetidos. **Rode a conversão antes de religar o autopiloto**, senão ele repõe com perguntas novas o que a conversão daria.
+- **Abertas antigas:** `converter_abertas.py` as converte em `multipla`, com o mesmo id, enunciado e resposta. As que não funcionam como múltipla escolha continuam abertas, para o tratamento à parte:
+
+```
+python pipeline/converter_abertas.py piloto                  # 100 abertas de texto sorteadas, Sonnet e Haiku lado a lado
+python pipeline/converter_abertas.py rodar historia_01 --temas História --n 1400
+python pipeline/converter_abertas.py relatorio piloto        # refaz trabalho/converter_abertas/piloto/relatorio.html
+python pipeline/converter_abertas.py aplicar piloto --redator sonnet --simular
+python pipeline/converter_abertas.py aplicar piloto --redator sonnet   # grava no banco (autopiloto parado)
+powershell -ExecutionPolicy Bypass -File pipeline\iniciar_conversao.ps1   # `tudo`: todas as abertas de texto, tema a tema,
+                                                                         # fora da conversa (saída em log/conversao_saida.txt)
+```
+
+| Etapa | Quem | Arquivo em `trabalho/converter_abertas/<rodada>/` |
+|---|---|---|
+| 1. distratores | Claude (Sonnet, esforço médio; Haiku para comparar): converte ou recusa, e escreve 3 distratores | `1_<redator>_NN.json` |
+| 2. conferência | Python: `erros_distratores` descarta; `avisos_distratores` manda para a crítica | — |
+| 3. prova às cegas | Dois testadores, Claude Haiku e Claude Sonnet, em esforço baixo, sem saber a certa: respondem e apontam alternativas também defensáveis ou eliminadas pelo enunciado; os sinais se somam. Nunca mede dificuldade | `2_<redator>_prova_<testador>_NN.json` |
+| 4. crítica das suspeitas | Claude (Sonnet, esforço médio), com os trechos das fontes: aprova, troca ou mantém só aberta | `3_<redator>_critica_NN.json`, `3_<redator>_fontes.json` |
+| 5. relatório e aplicação | Python: a convertida vira `multipla`. No `tudo`, cada tema é aplicado, exportado para o app e commitado (só o banco de perguntas, a pasta da conversão e o `perguntas.json` do app); o `tudo` segura a trava do autopiloto, espera a cota como ele, roda até 3 chamadas ao mesmo tempo (`--paralelo`) e para entre temas com `pipeline/PARAR` | `resultado_<redator>.json`, `relatorio.html`; recusadas em `trabalho/converter_abertas/recusadas.json` |
 
 ## Autopiloto (programação até 10 000 perguntas)
 

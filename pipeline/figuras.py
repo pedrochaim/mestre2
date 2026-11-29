@@ -52,6 +52,32 @@ UA = {"User-Agent": "Mestre2/0.1 (quiz; https://github.com/pedrochaim/mestre2)"}
 POKEAPI = "https://pokeapi.co/api/v2/"
 ARTE_POKEMON = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/{}.png"
 BULBAPEDIA = "https://bulbapedia.bulbagarden.net/wiki/{}_(Pok%C3%A9mon)"
+# Só múltipla escolha no jogo original (MANIFESTO §6, v0.97): o que o redator e o crítico recebem, conforme o catálogo.
+# Nos catálogos exclusivos de uma coleção (modo Pokémon), seguem abertas e múltiplas.
+REGRA_TIPO = {
+    True: "**tipo:** sempre `multipla`: o jogo original só tem múltipla escolha (MANIFESTO §6);",
+    False: ("**tipo:** siga o `tipo_sugerido` quando o item o trouxer, em qualquer nível: o banco busca metade aberta e "
+            "metade múltipla escolha. Troque só quando a outra forma for claramente melhor (resposta que é um ano ou uma "
+            "data é sempre `multipla`). Sem `tipo_sugerido`, o nível 1 é em geral `aberta` e o nível 2, em geral "
+            "`multipla`;"),
+}
+DISTRATORES_REDATOR = {
+    True: ("exatamente **3 distratores**, do mesmo tipo da resposta e **visualmente parecidos** com o que a imagem mostra, "
+           "de no máximo 4 palavras, compatíveis com as pistas do enunciado, nenhum deles também correto para a imagem;"),
+    False: "em `multipla`, exatamente **3 distratores**, de no máximo 4 palavras, nenhum deles também correto para a imagem;",
+}
+DISTRATORES_CRITICO = {
+    True: ("5. **Distratores** (todas as perguntas são `multipla`): do mesmo tipo da resposta, críveis, com no máximo 4 "
+           "palavras, compatíveis com as pistas do enunciado, e nenhum deles também correto para a entidade em `mostra`. "
+           "Um distrator fraco se corrige com `reescrever`, trocando-o."),
+    False: ("5. **Distratores** (só em `multipla`): do mesmo tipo da resposta, críveis, com no máximo 4 palavras, e nenhum "
+            "deles também correto. Pergunta `aberta` cuja resposta é um ano ou uma data deve ser descartada: ela precisa "
+            "ser `multipla` (MANIFESTO §6)."),
+}
+CAMPOS_REESCRITA = {
+    True: "`pergunta`, `resposta` e exatamente 3 `distratores`",
+    False: "`pergunta`, `resposta` e, se o tipo for `multipla`, exatamente 3 `distratores`",
+}
 
 
 # ---------------------------------------------------------------- utilitários
@@ -710,6 +736,8 @@ def executar_lote(cat, banco, canon, config, quantidade=12, lote_id=None, fracao
         prompt = preencher(ler_texto(PROMPTS_DIR / "figuras.md"), id=cat["id"], descricao=cat["descricao"],
                            destinos=json.dumps({i: f"{t} › {s}" for i, (t, s) in enumerate(cat["destinos"])}, ensure_ascii=False),
                            familias=", ".join(cat["familias"]), enunciado=enunciado,
+                           regra_tipo=REGRA_TIPO[bc.so_multipla(cat)],
+                           regra_distratores=DISTRATORES_REDATOR[bc.so_multipla(cat)],
                            regra_anos="" if cat.get("exclusiva") else
                            (f" no máximo **{bc.MAX_ANO_LOTE_FIGURA}** pergunta do lote com resposta que é um ano "
                             "específico (MANIFESTO §9); o que passar é descartado. Para pedir a época, prefira o século "
@@ -717,7 +745,10 @@ def executar_lote(cat, banco, canon, config, quantidade=12, lote_id=None, fracao
                            itens=json.dumps(entrada, ensure_ascii=False, indent=2), manifesto=_manifesto(cat))
         c = config["figuras"]
         claude_cli.contexto.update(encomenda=lote_id, etapa="figuras")
-        avaliacao = chamar(prompt, ler_json(ESQUEMAS_DIR / "saida_figuras.json"), c["modelo"], c["esforco"],
+        esquema = ler_json(ESQUEMAS_DIR / "saida_figuras.json")
+        if bc.so_multipla(cat):   # o jogo original só tem múltipla escolha (MANIFESTO §6)
+            esquema["properties"]["itens"]["items"]["properties"]["tipo"]["enum"] = ["multipla"]
+        avaliacao = chamar(prompt, esquema, c["modelo"], c["esforco"],
                            ferramentas=["Read"], tempo_limite=c["tempo_limite"], diretorios=[pasta])
         gravar_json(av_arq, avaliacao)
 
@@ -770,6 +801,7 @@ def _criticar(cat, itens, avaliacao, pasta, config, lote_id):
                      "_ancora": {"nome": av["ancora"]["nome"], "variantes": av["ancora"].get("variantes", [])}}
                     for av in aprovadas]
     trechos = fontes.trechos_do_lote(para_trechos, pasta / "03_fontes.json")
+    todas = bc.so_multipla(cat)
     lote = []
     for av in aprovadas:
         e = {"indice": av["indice"], "mostra": {"nome": av["ancora"]["nome"], "descricao": av["ancora"]["descricao"]},
@@ -779,6 +811,7 @@ def _criticar(cat, itens, avaliacao, pasta, config, lote_id):
         e["trechos"] = trechos.get(str(av["indice"]), [])
         lote.append(e)
     prompt = preencher(ler_texto(PROMPTS_DIR / "criticar_figuras.md"), catalogo=cat["id"],
+                       campos_reescrita=CAMPOS_REESCRITA[todas], regra_distratores=DISTRATORES_CRITICO[todas],
                        lote=json.dumps(lote, ensure_ascii=False, indent=2), manifesto=_manifesto(cat))
     c = config["criticar"]
     saida = chamar(prompt, ler_json(ESQUEMAS_DIR / "saida_critica_figuras.json"), c["modelo"], c["esforco"],
@@ -865,7 +898,7 @@ def _registrar(cat, itens, avaliacao, critica, banco, canon, lote_id, est, pasta
             registrar_log(lote_id, "figuras", "reescrita", c["motivo"],
                           {"antes": dict(resumo), "depois": {"pergunta": r["pergunta"], "resposta": r["resposta"]}})
             av = {**av, "pergunta": r["pergunta"], "resposta": r["resposta"]}
-            if av["tipo"] == "multipla" and r.get("distratores"):
+            if r.get("distratores"):
                 av["distratores"] = r["distratores"]
             resumo["pergunta"] = av["pergunta"]
         tema, subtema = cat["destinos"][av["destino"]]
@@ -883,6 +916,10 @@ def _registrar(cat, itens, avaliacao, critica, banco, canon, lote_id, est, pasta
         if sub_col:
             p["subtema_colecao"] = sub_col
         erros = bc.erros_pergunta(p, canon)
+        if av["tipo"] == "multipla":
+            erros = list(dict.fromkeys(erros + bc.erros_distratores(p)))
+        elif bc.so_multipla(cat):
+            erros.append("pergunta aberta: o jogo original só tem múltipla escolha (MANIFESTO §6)")
         if erros:
             recusar("descartada", "; ".join(erros))
             continue

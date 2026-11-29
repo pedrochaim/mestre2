@@ -1,6 +1,6 @@
 # Manifesto de Perguntas — Mestre2
 
-> **Versão preliminar 0.96 — 2026-11-27**
+> **Versão preliminar 0.97 — 2026-11-29**
 >
 > Este documento define **o que é uma boa pergunta** no Mestre2 e **como o banco de perguntas é organizado e produzido**. Vale para qualquer pessoa ou modelo que crie, revise ou processe perguntas.
 >
@@ -154,12 +154,15 @@ O ângulo é **o tipo de conhecimento pedido**. Ele é definido pela **relação
 - Os valores fixos, como os de `tipo` e `angulo`, são sempre minúsculos e sem acento. O app traduz para exibição.
 - **Verdadeiro ou falso não existe.** Funciona mal em voz alta e dá 50% de acerto no chute.
 - **Resposta que é um ano ou uma data: sempre `multipla`.** Quando a resposta é um ano específico ("1969") ou uma data mais detalhada ("15 de novembro de 1889", "2 de fevereiro"), a pergunta é obrigatoriamente de múltipla escolha, com ou sem figura. Os distratores são anos (ou datas) próximos e críveis, no mesmo formato da resposta, nenhum deles também correto. A regra vale só quando **a resposta é o próprio ano ou a data**: século e década ("século dezenove", "década de 1970") e respostas em que o ano identifica outra coisa, como uma edição de Olimpíada ou de Copa ("Londres 2012", "1970, no México"), podem continuar abertas. Essas perguntas têm um teto no jogo original (§9).
-- **Metade aberta, metade múltipla escolha** (desde 2026-10-27). O jogo original busca as duas formas na mesma proporção, em cada tema, para que um modo só de múltipla escolha tenha perguntas de todos os temas. Vale para texto e figura. Cada lote recebe a quantidade de `multipla` que aproxima o seu tema dessa meta (§17), e a pergunta segue a quantidade pedida, salvo quando a outra forma for claramente melhor.
+- **Só múltipla escolha no jogo original** (desde 2026-11-29). A Arena, o modo principal, só joga múltipla escolha, e toda pergunta nova do jogo original é `multipla`. As perguntas abertas são tratadas **à parte**, fora do fluxo de produção (§11) e das metas (§17). As que já estavam no banco são convertidas em múltipla escolha, com o mesmo enunciado e a mesma resposta (§17); as que não funcionam assim continuam abertas, à espera desse tratamento. As exclusivas de uma coleção (modo Pokémon) seguem com as duas formas.
+- **Metade aberta, metade múltipla escolha** (de 2026-10-27 a 2026-11-28). O jogo original buscou as duas formas na mesma proporção, em cada tema, para que um modo só de múltipla escolha tivesse perguntas de todos os temas. Foi substituída pela regra acima.
 
 ### Distratores
 
 - São as **alternativas erradas**. Ficam **separadas** da resposta, e **o app embaralha** as quatro opções na hora de exibir.
-- Devem ser **críveis**: da mesma categoria, época e escala da resposta. Em obras de ficção, pelo menos um vem da mesma franquia.
+- Devem ser **críveis**: da mesma categoria, época e escala da resposta. Em obras de ficção, pelo menos um vem da mesma franquia. A melhor alternativa errada é a confusão clássica, a que quem conhece o assunto pela metade escolheria (Constantino, quando a resposta é Teodósio).
+- São **compatíveis com todas as pistas do enunciado**: nenhum pode ser eliminado pelo próprio enunciado. Se ele diz que o nome da retina vem de "um objeto de pescador em latim" (Rede), os distratores são objetos de pescador (Anzol, Boia, Vara). É o defeito mais comum ao converter uma aberta, cujo enunciado traz pistas para ajudar a lembrar.
+- **Nenhum também correto**, nem em parte, nem por outra data, outro nome da mesma coisa ou uma categoria que inclui a resposta. E a resposta **não destoa**: as quatro alternativas têm a mesma forma (nome completo, tamanho, artigo, plural), e algarismos ou extenso como a resposta.
 - Cada alternativa tem **no máximo 4 palavras**, porque ninguém guarda quatro frases longas de memória.
 - Só existem em perguntas do tipo `multipla`.
 
@@ -438,7 +441,7 @@ O fluxo é executado pelo pipeline em [`../pipeline/`](../pipeline/README.md), q
 A etapa 6 também pode rodar sozinha, com `python pipeline/rodar.py dificuldade`. Âncoras já medidas no período atual não são medidas de novo, a não ser com `--forcar`.
 
 **O que bloqueia e o que só avisa:**
-- **Descartam a pergunta:** erro de esquema ou da lista canônica, distrator igual à resposta, duplicata de pergunta existente, reprovação pelo crítico, âncora rejeitada, nenhuma fonte respondendo, limites por âncora.
+- **Descartam a pergunta:** erro de esquema ou da lista canônica, pergunta aberta num lote do jogo original (§6), distratores com defeito (não são 3, um é igual à resposta, repetidos, algarismos contra extenso), duplicata de pergunta existente, reprovação pelo crítico, âncora rejeitada, nenhuma fonte respondendo, limites por âncora.
 - **Só geram aviso no log:** regras de variedade do lote (§9), enunciado com mais de 30 palavras, resposta longa, distrator com mais de 4 palavras.
 
 **Trechos das fontes:** antes da crítica, o script baixa as páginas citadas em `fonte` (até 3 por pergunta; artigos da Wikipédia pela API, outras páginas sem o HTML) e separa de cada uma a abertura e as passagens com mais palavras em comum com a pergunta e a resposta. Se as fontes forem só da Wikipédia em inglês, lê também o artigo equivalente em português, porque as palavras da pergunta, em português, não casam com um texto em inglês. Páginas inexistentes ou de desambiguação chegam marcadas. O crítico não tem acesso à web: confere o fato nesses trechos e diz, em cada avaliação, de onde veio a confirmação (`apoio`): de um **trecho**, do seu **conhecimento** (quando o trecho não mostra o fato, e só para fatos amplamente documentados) ou se o trecho **contradiz** a pergunta. A contagem de `apoio` vai para o log e mostra quando a escolha de passagens falha.
@@ -492,6 +495,7 @@ O esquema foi construído a partir do esquema do projeto anterior (`info/pergunt
 | Verdadeiro ou falso removido | Funciona mal em voz alta e dá 50% de acerto no chute |
 | `tipo` com valores `aberta` e `multipla` | Minúsculas e sem acento, como todos os valores fixos. O app traduz para exibição |
 | `distratores` separados, só em `multipla` | Permite ao app embaralhar e aplicar o 50/50. Elimina a regra de equilibrar A, B, C e D |
+| Só múltipla escolha no jogo original; abertas à parte (2026-11-29) | A Arena, o modo principal, só joga múltipla escolha. Converter as abertas já conferidas aproveita o trabalho feito, sem criar pergunta nova nem pesar na saturação da âncora; as que não funcionam como múltipla escolha ficam para um tratamento próprio |
 | Sem campo ou fórmula de variantes da resposta | A resposta é direta, com parênteses só quando for muito apropriado. O questionador julga com bom senso |
 | `autor` mantido como opcional | Registra a proveniência e custa nada |
 | Nova lista de temas e subtemas (8 e 69) | Variedades extinto e redistribuído. Seis subtemas removidos por envelhecerem rápido ou serem difíceis de verificar. Duplicatas fundidas. Lacunas preenchidas. Detalhes em [`proposta_temas_subtemas.md`](proposta_temas_subtemas.md) |
@@ -650,7 +654,7 @@ O Mestre2 terá mais de um modo de jogo, todos sobre o mesmo banco de perguntas.
 | Modo | Situação | Onde está descrito |
 |---|---|---|
 | **Arena** | **Modo principal do app desde 2026-11-26**, em destaque na tela inicial; versão inicial em 2026-11-23. Só perguntas de múltipla escolha do jogo original. A pergunta aparece numa tela grande (TV ou tablet), todos respondem ao mesmo tempo, cada um no próprio celular, e quem acerta anda uma casa na trilha do Linear, ou duas se acertou sozinho ou na casa do tema da pergunta; se todos acertam, só o primeiro colocado não anda; um acerto na casa ★ faz quem está à frente voltar uma | §16 (Modo Arena) |
-| **Master** | Em uso. Foi o modo principal do app até 2026-11-26; desde então fica em **Outros modos**, com o Linear | Esta seção (Papéis, Regras do tabuleiro, Desenho do tabuleiro, Definições) e §16 |
+| **Master** | Em uso. Foi o modo principal do app até 2026-11-26; desde então fica em **Outros modos**, com o Linear. No modo Completo, sorteia também as abertas que ainda estão no banco, até o tratamento à parte delas (§6) | Esta seção (Papéis, Regras do tabuleiro, Desenho do tabuleiro, Definições) e §16 |
 | **Linear** | Protótipo no app (2026-10-02; tabuleiro refeito em 2026-10-27 e em 2026-11-02). Uma trilha única de 26 casas em faixa ondulada, 3 de cada tema, em ordem sorteada por partida, e 2 casas especiais fixas, que fazem os da frente voltar, com um dado de 1 a 3 | Esta seção (Modo Linear) e §16 |
 | **Pokémon** | No app (2026-10-13). O primeiro dos **modos temáticos**: só perguntas de pokémon, com as regras do Linear numa trilha própria de 60 casas, com casas temáticas que ditam o teor da pergunta | [`modo_pokemon.md`](modo_pokemon.md) |
 | **Trilha da Vida** | Protótipo fora do app: esteve nele de 2026-10-02 a 2026-10-27 e ficou guardado em `prototipos/trilha_da_vida/`. Corrida num mapa vertical no estilo *Slay the Spire*: profissão com dois temas, personalidade, casas "Vá trabalhar", de Ação, de tema, em Branco e de Destino, e uma mão de cartas | [`modo_trilha_da_vida.md`](modo_trilha_da_vida.md) e §16 (Modo Trilha da Vida) |
@@ -1042,7 +1046,7 @@ A meta de 10 000 foi cumprida. A próxima leva o **jogo original** (sem as exclu
 - **Texto:** a encomenda pede essa fração dos 50 (`multipla` da encomenda). Em 2026-10-27, de 35 (Esportes) a 50 (História, que já passou da meta de abertas).
 - **Figura:** essa fração dos itens recebe `tipo_sugerido: multipla`, primeiro os de nível 2, depois os de nível 3 e por último os de nível 1. Os demais recebem `aberta`.
 
-Com a fração ao redor de 80% nos lotes novos, cada tema chega perto de 50% ao alcançar as 2 500 perguntas. Com `--foco-multipla` (2026-10-27), o autopiloto faz os lotes de um tema só de múltipla escolha enquanto ele tiver menos múltiplas que abertas, para chegar a 50/50 já no banco atual, e depois volta à fração pelo déficit. História fica com algumas abertas a mais, porque já tem 1 346. Se for preciso fechar a conta antes, a alternativa é converter abertas em múltiplas, acrescentando distratores, como foi feito com as respostas de ano e data (`converter_datas.py`).
+Com a fração ao redor de 80% nos lotes novos, cada tema chega perto de 50% ao alcançar as 2 500 perguntas. Com `--foco-multipla` (2026-10-27), o autopiloto faz os lotes de um tema só de múltipla escolha enquanto ele tiver menos múltiplas que abertas, para chegar a 50/50 já no banco atual, e depois volta à fração pelo déficit. História fica com algumas abertas a mais, porque já tem 1 346. Se for preciso fechar a conta antes, a alternativa é converter abertas em múltiplas, acrescentando distratores, como foi feito com as respostas de ano e data (`converter_datas.py`). Desde 2026-11-29, o jogo original só tem múltipla escolha, e as abertas são convertidas (abaixo, "Só múltipla escolha e conversão das abertas").
 
 | Tema | Texto hoje → meta | Figura hoje → meta | Figura no fim |
 |---|---|---|---|
@@ -1091,6 +1095,34 @@ As metas dos catálogos são estimativas. Os catálogos que reprovam muito (est�
 - **Texto:** a meta do subtema deixa de ser teto (vale a meta de texto do tema), e o lote vai para o subtema com o menor total (texto + figura) dividido pelo peso.
 - **Figura:** a meta do catálogo deixa de ser teto (vale só o limite de 40% das figuras do tema), e ganha o catálogo que serve o subtema com a menor fração de figuras. Dentro do lote, as entidades desses destinos vêm primeiro.
 
+### Só múltipla escolha e conversão das abertas (2026-11-29)
+
+Com a Arena como modo principal (§16), o jogo original passou a ter só múltipla escolha, e as abertas, a ser tratadas à parte (§6). São duas frentes:
+
+- **Perguntas novas e metas:** o autopiloto só faz múltipla escolha (a fração de `multipla` é sempre 1, e o `--foco-multipla` não tem mais efeito). Os esquemas do gerador e do redator de figuras só aceitam `multipla`, e uma aberta que escape é descartada. As metas (20 000) passam a contar **só as múltiplas**: em 2026-11-29, 9 461 contavam, e as 9 645 abertas ficaram de fora. Por isso a conversão roda **antes** de religar o autopiloto; senão, ele repõe com perguntas novas o que a conversão daria. As abertas que ficam no banco continuam contando na saturação por âncora e na checagem de fatos repetidos (§4), para o mesmo fato não aparecer nas duas formas, e o modo Completo do Master e do Linear ainda as sorteia.
+- **Abertas antigas:** `pipeline/converter_abertas.py` converte as abertas de texto do banco em `multipla`, com o mesmo id, enunciado e resposta. Em 2026-11-29, o jogo original tinha 9 645 abertas (7 216 de texto e 2 429 com figura) e 9 461 múltiplas. A conversão pode quase dobrar o banco da Arena sem pesar na saturação, porque não cria pergunta nova (§4). As recusadas continuam abertas, para o tratamento à parte.
+
+**Etapas da conversão**, com o modelo mais barato que dá conta de cada uma:
+
+| Etapa | Quem | O que faz |
+|---|---|---|
+| 1. Distratores | Sonnet, esforço médio, sem ferramentas | Decide se a aberta funciona como múltipla escolha e escreve 3 distratores (§6) |
+| 2. Conferência | Python | Descarta distratores com defeito; os avisos (distrator contido na resposta, tamanho que destoa, mais de 4 palavras) mandam a pergunta para a crítica |
+| 3. Prova às cegas | Haiku e Sonnet, os dois em esforço baixo | Cada testador recebe o enunciado e as 4 alternativas embaralhadas, sem saber a certa; responde e aponta alternativas também defensáveis ou eliminadas pelo enunciado. Os dois pegam defeitos diferentes, e os sinais se somam. Só procura defeito: nunca mede dificuldade (§4) |
+| 4. Crítica das suspeitas | Sonnet, esforço médio, com os trechos das fontes | Só as sinalizadas: aprova, troca distratores ou deixa a pergunta aberta |
+| 5. Aplicação | Python | A pergunta vira `multipla`, com os distratores; as recusadas vão para `trabalho/converter_abertas/recusadas.json` e não voltam às rodadas seguintes |
+
+**Rodada completa:** `converter_abertas.py tudo` (ou `pipeline/iniciar_conversao.ps1`, fora da conversa) converte as abertas de texto tema a tema, os de menos múltiplas primeiro, e aplica, exporta e commita cada tema. Segura a trava do autopiloto, espera a cota como ele e para entre temas com `pipeline/PARAR`.
+
+**Faixas:** A, com resposta de até 4 palavras, sem "ou", barra ou parênteses, e ângulo diferente de `causa`; B, as demais, de conversão mais arriscada. As abertas com figura ficam para uma fase com visão, porque os distratores de figura precisam ser visualmente parecidos (§6).
+
+**Piloto** (2026-11-29): 100 abertas de texto sorteadas, 12 ou 13 por tema, um quarto da faixa B, com Sonnet e Haiku como redatores das mesmas perguntas, para decidir se o Haiku dá conta da etapa 1. O relatório, lado a lado, fica em `trabalho/converter_abertas/piloto/relatorio.html`.
+
+- **Sonnet como redator:** 82 convertidas e 18 recusadas, com razão: pista que entrega a resposta ("caganer", "Senhor Cabeça de Batata"), escolha entre três ou entre dois ("qual dos três atabaques", "o que aconteceu primeiro"), nenhum distrator crível que sobreviva ao enunciado. A faixa B rendeu tanto quanto a A (19 de 24, contra 63 de 76). Onze foram à crítica: nove trocas (a Oktoberfest, cujo enunciado diz "apesar do nome", tinha Outubro entre os distratores), duas aprovações.
+- **Haiku como redator:** 70 convertidas, mas com distratores que o próprio enunciado elimina ("Peru, Uruguai, Bolívia" para o estreito de Magalhães, "no extremo sul"; Olimpíadas de 1920, 1924 e 1936 quando o enunciado diz "dois anos antes" de 1930), e recusou boas candidatas. Fica fora da etapa 1.
+- **Testadores:** o Haiku, sozinho, deixou passar quase todas as alternativas eliminadas por uma pista do enunciado; o Sonnet em esforço baixo pegou-as, e o Haiku pegou outras (alternativas absurdas, um termo também defensável). Por isso a prova às cegas usa os dois.
+- **Custo**, na configuração final: cerca de **0,55 centavo por pergunta** processada (redator 0,30; testadores 0,12; crítica 0,13, em US$ por 100), uns **US$ 40** para as 7 216 abertas de texto. A conversão rende ~80%.
+
 ---
 
 ## 18. Histórico
@@ -1129,6 +1161,7 @@ As metas dos catálogos são estimativas. Os catálogos que reprovam muito (est�
 | 0.31 | 2026-10-01 | Programação até 10 000 perguntas, 25% com figura: metas por tema e subtema, etapa de figuras do pipeline, saturação por âncora no banco inteiro e plano de sessões (§17) |
 | 0.32 | 2026-10-01 | Diretrizes das perguntas com figura (§6): catálogos que atravessam subtemas, famílias de pergunta, três níveis de profundidade, entidades em camadas curadas, regras de variedade, imagens que pedem observação e distratores visualmente parecidos; a escolha de entidades deixa de usar a popularidade (§17) |
 | 0.33 | 2026-10-01 | Quatro subtemas acrescentados (Geografia do Brasil, História da África, Biologia e Genética, Meio Ambiente e Energia), com escopo definido; regra de que a lista só cresce por acréscimo; metas da §17 recalculadas (§3, §17) |
+| 0.97 | 2026-11-29 | O jogo original passa a ter só múltipla escolha, e as abertas, a ser tratadas à parte, fora do fluxo de produção e das metas: o autopiloto só faz `multipla`, e as metas contam só as múltiplas; distratores compatíveis com as pistas do enunciado, nenhum também correto e resposta que não destoa; conversão das abertas antigas em múltipla escolha (`converter_abertas.py`) e piloto (§6, §11, §12, §15, §17) |
 | 0.96 | 2026-11-27 | Arena: conta Google opcional e estatísticas do jogador; histórico das rodadas reveladas (`rodadas/{n}`), perfil (`perfis/{uid}`) e um registro por pergunta respondida, conferido pelas regras; página **Minhas estatísticas** (`estatisticas.html`) (§16) |
 | 0.95 | 2026-11-26 | A Arena passa a ser o modo principal do app: **Nova partida · Arena** é o botão em destaque da tela inicial, e o Master vai para **Outros modos**, com o Linear e a escolha entre Completo e Múltipla escolha, que vale para os dois; a marca da tela inicial passa a ser o tabuleiro da Arena, com avatares, no lugar da espiral do Master; o lema perde "com as perguntas lidas em voz alta"; resumo das regras da Arena, o primeiro, no bloco Regras do jogo da aba Informações; nova subseção "Tela inicial" (§15, §16) |
 | 0.94 | 2026-11-02 | Linear: tabuleiro de 26 casas em 3 fileiras, 3 de cada tema (uma volta por fileira) e 2 casas ★ nas curvas (9 e 18), no lugar de 32 casas com 8 ★; a Chegada passa para a direita. Simulação: 13 a 14 acertos do vencedor com 2 jogadores e 14 a 16 com 4 (§15) |

@@ -155,6 +155,52 @@ def erros_pergunta(pergunta, canon):
     return erros
 
 
+# Só múltipla escolha no jogo original (MANIFESTO §6, desde 2026-11-29, v0.97): a Arena, o modo principal, só joga
+# múltipla escolha, e as perguntas abertas são tratadas à parte, fora do pipeline e das metas do autopiloto. As
+# exclusivas de uma coleção (modo Pokémon) seguem com abertas e múltiplas.
+def so_multipla(origem):
+    """O lote desta origem (encomenda ou catálogo) é do jogo original, que só tem múltipla escolha?"""
+    return not (origem or {}).get("exclusiva")
+
+
+def erros_distratores(pergunta):
+    """Defeitos dos distratores que impedem a pergunta de sair como múltipla escolha: não são exatamente 3, algum é
+    vazio, igual à resposta ou repetido, ou a resposta está em algarismos e o distrator por extenso (ou o contrário)."""
+    ds = pergunta.get("distratores") or []
+    resposta = str(pergunta.get("resposta", "")).strip()
+    erros = []
+    if len(ds) != 3:
+        erros.append(f"{len(ds)} distratores (são exatamente 3)")
+    normais = [normalizar(d) for d in ds]
+    if not all(normais):
+        erros.append("distrator vazio")
+    if normalizar(resposta) in normais:
+        erros.append("um distrator é igual à resposta")
+    if len(set(normais)) < len(normais):
+        erros.append("distratores repetidos")
+    if any(d.strip()[:1].isdigit() != resposta[:1].isdigit() for d in ds):
+        erros.append("distrator em algarismos e resposta por extenso, ou o contrário")
+    return erros
+
+
+def avisos_distratores(pergunta):
+    """Sinais de distrator fraco que não bloqueiam: um distrator contido na resposta (ou o contrário), distrator com
+    mais de 4 palavras (ou mais que a resposta, se ela for maior) e alternativas de tamanho muito diferente do da
+    resposta, que a deixam destoar."""
+    ds = pergunta.get("distratores") or []
+    r = normalizar(str(pergunta.get("resposta", "")))
+    avisos = [f"distrator contido na resposta, ou o contrário: {d!r}" for d in ds
+              if normalizar(d) and normalizar(d) != r and (f" {normalizar(d)} " in f" {r} " or f" {r} " in f" {normalizar(d)} ")]
+    limite = max(4, len(str(pergunta.get("resposta", "")).split()))
+    avisos += [f"distrator com mais de {limite} palavras: {d!r}" for d in ds if len(d.split()) > limite]
+    tamanhos = [len(normalizar(d)) for d in ds if normalizar(d)]
+    if tamanhos and len(r) > 2 * max(tamanhos) + 4:
+        avisos.append("resposta bem mais longa que os distratores")
+    elif tamanhos and 2 * len(r) + 4 < min(tamanhos):
+        avisos.append("resposta bem mais curta que os distratores")
+    return avisos
+
+
 # Subtemas próprios de cada coleção, com o escopo de cada um (campo subtema_colecao; para pokemon, modo_pokemon.md),
 # e o piso do equilíbrio: o subtema com menos perguntas tem pelo menos esta fração das perguntas do subtema com mais.
 # O piso só decide que lote pode ser montado; não pesa na classificação das perguntas.

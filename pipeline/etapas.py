@@ -40,6 +40,40 @@ def _resumo(item):
     return {"indice": item.get("_indice"), "pergunta": item.get("pergunta"), "resposta": item.get("resposta")}
 
 
+# Só múltipla escolha no jogo original (MANIFESTO §6, desde 2026-11-29, v0.97): as perguntas abertas são tratadas à
+# parte, fora deste pipeline. O que o gerador e o crítico recebem, conforme o lote; as exclusivas de uma coleção (modo
+# Pokémon) seguem com abertas e múltiplas.
+TIPOS_SO_MULTIPLA = ("- **Tipo:** todas as perguntas são do tipo `multipla`, com exatamente 3 `distratores` (MANIFESTO "
+                     "§6): o jogo original só tem múltipla escolha.")
+TIPOS_COLECAO = ("- **Tipos:** {multipla} do tipo `multipla` (com exatamente 3 `distratores`) e as demais do tipo "
+                 "`aberta` (sem o campo `distratores`). Pergunta cuja resposta é um ano ou uma data é **sempre** "
+                 "`multipla` (MANIFESTO §6), mesmo que passe da conta acima.")
+CAMPOS_REESCRITA_SO_MULTIPLA = ("`angulo`, `tipo` (sempre `multipla`), `pergunta`, `resposta`, `fonte` e exatamente 3 "
+                                "`distratores`")
+CAMPOS_REESCRITA_COLECAO = ("`angulo`, `tipo`, `pergunta`, `resposta`, `fonte` e, se o tipo for `multipla`, exatamente 3 "
+                            "`distratores`")
+DISTRATORES_SO_MULTIPLA = (
+    "7. **Distratores** (todas as perguntas são `multipla`, e a reescrita também): críveis, da mesma categoria, época e "
+    "escala da resposta, com no máximo 4 palavras, **compatíveis com todas as pistas do enunciado** (nenhum pode ser "
+    "eliminado por ele), nenhum também correto, e a resposta não pode destoar deles, por ser a única com nome completo "
+    "ou a única longa (MANIFESTO §6). Um distrator fraco se corrige com `reescrever`, trocando-o.")
+DISTRATORES_COLECAO = (
+    "7. **Distratores** (só em `multipla`): críveis, da mesma categoria da resposta e com no máximo 4 palavras "
+    "(MANIFESTO §6). Uma pergunta `aberta` cuja resposta é um ano ou uma data deve ser reescrita como `multipla`, com 3 "
+    "anos ou datas próximos e críveis (MANIFESTO §6).")
+
+
+def conferir_tipo(enc, item):
+    """Erros de tipo e de distratores que descartam a pergunta: no jogo original, toda pergunta é `multipla`; numa
+    `multipla`, os distratores passam por bc.erros_distratores. Na `aberta` de um lote exclusivo, distratores saem."""
+    if item["tipo"] == "multipla":
+        return bc.erros_distratores(item)
+    if bc.so_multipla(enc):
+        return ["pergunta aberta: o jogo original só tem múltipla escolha (MANIFESTO §6)"]
+    item.pop("distratores", None)
+    return []
+
+
 # ---------------------------------------------------------------- 1. geração
 
 # Regras de variedade de um lote de texto (MANIFESTO §9), e a versão sem cota de ângulos das coleções de
@@ -108,12 +142,13 @@ def montar_prompt_geracao(enc, banco):
     linhas_saturadas = [f"- {nome} ({n})" for n, nome in saturadas[:MAX_SATURADAS_NO_PROMPT]]
 
     quantidade = enc["quantidade"]
+    multipla = enc.get("multipla", round(quantidade * 0.5))
     return preencher(
         ler_texto(PROMPTS_DIR / "gerar.md"),
         tema=enc["tema"],
         subtema=enc["subtema"],
         quantidade=quantidade,
-        multipla=enc.get("multipla", round(quantidade * 0.5)),
+        tipos=TIPOS_SO_MULTIPLA if bc.so_multipla(enc) else TIPOS_COLECAO.format(multipla=multipla),
         angulos_alvo=", ".join(enc.get("angulos_alvo", [])) or "nenhum em especial; siga as regras de variedade",
         observacoes=enc.get("observacoes") or "nenhuma",
         subtemas_colecao=_bloco_subtemas_colecao(enc),
@@ -144,12 +179,21 @@ def _bloco_subtemas_colecao(enc):
             f" {enc['colecao']}.{foco} classifique cada pergunta pelo assunto dela, não pelo foco do lote:\n{linhas}")
 
 
+def esquema_geracao(enc):
+    """O esquema da saída do gerador; num lote do jogo original, toda pergunta é `multipla`, com `distratores`."""
+    esquema = ler_json(ESQUEMAS_DIR / "saida_geracao.json")
+    if bc.so_multipla(enc):
+        itens = esquema["properties"]["perguntas"]["items"]
+        itens["required"].append("distratores")
+        itens["properties"]["tipo"]["enum"] = ["multipla"]
+    return esquema
+
+
 def gerar(enc, banco, pasta, config):
     prompt = montar_prompt_geracao(enc, banco)
     gravar_texto(pasta / "01_prompt.md", prompt)
     c = config["gerar"]
-    saida = chamar(prompt, ler_json(ESQUEMAS_DIR / "saida_geracao.json"), c["modelo"], c["esforco"],
-                   tempo_limite=c["tempo_limite"])
+    saida = chamar(prompt, esquema_geracao(enc), c["modelo"], c["esforco"], tempo_limite=c["tempo_limite"])
     gravar_json(pasta / ARQUIVOS["gerar"], saida)
     registrar_log(enc["id"], "gerar", "concluida", f"{len(saida['perguntas'])} perguntas geradas")
 
@@ -165,12 +209,13 @@ def validar(enc, banco, canon, pasta):
         item = {"_indice": i, "_ancora": g["ancora"], "tema": enc["tema"], "subtema": enc["subtema"]}
         for campo in ["angulo", "tipo", "pergunta", "resposta", "fonte"]:
             item[campo] = g[campo]
-        if g["tipo"] == "multipla" and "distratores" in g:
+        if "distratores" in g:
             item["distratores"] = g["distratores"]
         if g.get("subtema_colecao") in bc.SUBTEMAS_COLECAO.get(enc.get("colecao"), {}):
             item["_subtema_colecao"] = g["subtema_colecao"]
 
-        erros = bc.erros_pergunta(forma_final(item), canon)
+        erros = conferir_tipo(enc, item)
+        erros = list(dict.fromkeys(bc.erros_pergunta(forma_final(item), canon) + erros))
         if erros:
             registrar_log(enc["id"], "validar", "descartada", "; ".join(erros), _resumo(item))
             continue
@@ -204,6 +249,7 @@ def completar_reescritas(enc, avaliacoes, lote, pasta, config):
     prompt = preencher(
         ler_texto(PROMPTS_DIR / "reescrever.md"),
         tema=enc["tema"], subtema=enc["subtema"],
+        campos_reescrita=CAMPOS_REESCRITA_SO_MULTIPLA if bc.so_multipla(enc) else CAMPOS_REESCRITA_COLECAO,
         lote=json.dumps(pedido, ensure_ascii=False, indent=2),
         manifesto=_manifesto(enc),
     )
@@ -229,9 +275,12 @@ def montar_prompt_critica(enc, itens, pasta):
     trechos = fontes.trechos_do_lote(itens, pasta / "03_fontes.json")
     for entrada in lote:
         entrada["trechos"] = trechos.get(str(entrada["indice"]), [])
+    so = bc.so_multipla(enc)
     prompt = preencher(
         ler_texto(PROMPTS_DIR / "criticar.md"),
         tema=enc["tema"], subtema=enc["subtema"],
+        campos_reescrita=CAMPOS_REESCRITA_SO_MULTIPLA if so else CAMPOS_REESCRITA_COLECAO,
+        regra_distratores=DISTRATORES_SO_MULTIPLA if so else DISTRATORES_COLECAO,
         lote=json.dumps(lote, ensure_ascii=False, indent=2),
         manifesto=_manifesto(enc),
     )
@@ -292,9 +341,12 @@ def aplicar_avaliacoes(enc, itens, avaliacoes, canon):
             novo = {k: v for k, v in it.items() if k != "distratores"}
             for campo in ["angulo", "tipo", "pergunta", "resposta", "fonte"]:
                 novo[campo] = r[campo]
-            if r["tipo"] == "multipla" and "distratores" in r:
+            if r.get("distratores"):
                 novo["distratores"] = r["distratores"]
-            erros = bc.erros_pergunta(forma_final(novo), canon)
+            elif it.get("distratores") and normalizar(r["resposta"]) == normalizar(it["resposta"]):
+                novo["distratores"] = it["distratores"]   # reescrita sem distratores e com a mesma resposta: valem os de antes
+            erros = conferir_tipo(enc, novo)
+            erros = list(dict.fromkeys(bc.erros_pergunta(forma_final(novo), canon) + erros))
             if erros:
                 registrar_log(enc["id"], "criticar", "descartada", "reescrita inválida: " + "; ".join(erros), _resumo(novo))
                 continue
