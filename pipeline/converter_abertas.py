@@ -32,8 +32,14 @@ autopiloto, e para entre um tema e outro se existir o arquivo pipeline/PARAR. Pa
     powershell -ExecutionPolicy Bypass -File pipeline/iniciar_conversao.ps1
 
 Faixas: A = resposta de até 4 palavras, sem "ou", barra ou parênteses, e ângulo diferente de `causa`; B = as demais,
-em que a conversão é mais arriscada. As abertas com figura ficam para uma fase com visão (os distratores de figura
-precisam ser visualmente parecidos), e as com áudio, as exclusivas e as já convertidas ficam de fora.
+em que a conversão é mais arriscada. As com áudio, as exclusivas e as já convertidas ficam de fora.
+
+Figuras (--figuras, em piloto, rodar e tudo): as abertas com figura, com prompts próprios (converter_figuras.md,
+prova_cega_figuras.md, criticar_distratores_figuras.md). O redator e os testadores abrem cada imagem; o redator recebe
+como candidatos as respostas de outras perguntas com figura de mesmo enunciado ou do mesmo subtema e ângulo, e escreve
+distratores visualmente parecidos; o crítico não vê a imagem, mas sabe o que ela mostra (a âncora). Lotes de 12.
+    python pipeline/converter_abertas.py piloto --figuras --n 24 --redatores sonnet
+    python pipeline/converter_abertas.py tudo --figuras
 """
 
 import argparse
@@ -56,7 +62,7 @@ import claude_cli  # noqa: E402
 import fontes  # noqa: E402
 from autopiloto import PARAR, SINAIS_COTA, TRAVA, espera_da_cota, trava  # noqa: E402
 from claude_cli import ErroClaude, chamar  # noqa: E402
-from comum import (ESQUEMAS_DIR, LOG_DIR, PIPELINE, PROMPTS_DIR, RAIZ, TRABALHO_DIR, carregar_canon,  # noqa: E402
+from comum import (BANCO_DIR, ESQUEMAS_DIR, LOG_DIR, PIPELINE, PROMPTS_DIR, RAIZ, TRABALHO_DIR, carregar_canon,  # noqa: E402
                    gravar_json, gravar_texto, ler_json, ler_texto, normalizar, preencher, registrar_log, slug)
 
 PASTA = TRABALHO_DIR / "converter_abertas"
@@ -68,8 +74,17 @@ REDATOR = {"sonnet": ("sonnet", "medium"), "haiku": ("haiku", "medium")}
 # Testadores da prova às cegas. No piloto (2026-11-29), o Sonnet pegou quase todas as alternativas eliminadas por uma
 # pista do enunciado, que o Haiku deixava passar, e o Haiku pegou alternativas absurdas ou também defensáveis.
 PROVADORES = {"haiku": ("haiku", "low"), "sonnet": ("sonnet", "low")}
+# Nas figuras, só o Haiku: no piloto de figuras (2026-11-29), o Sonnet, que custava quase um terço da rodada por abrir
+# as imagens, não pegou nada que o Haiku não pegasse.
+PROVADORES_FIGURAS = {"haiku": ("haiku", "low")}
 CRITICO = ("sonnet", "medium")
 TAM_LOTE = {"distratores": 50, "prova": 50, "critica": 25}
+TAM_LOTE_FIGURAS = {"distratores": 12, "prova": 12, "critica": 25}   # o redator e os testadores abrem cada imagem
+FIGURAS = False    # --figuras: converte as abertas com figura, e não as de texto
+IMAGENS = BANCO_DIR / "imagens"
+PROMPTS = {False: {"distratores": "converter_abertas.md", "prova": "prova_cega.md", "critica": "criticar_distratores.md"},
+           True: {"distratores": "converter_figuras.md", "prova": "prova_cega_figuras.md",
+                  "critica": "criticar_distratores_figuras.md"}}
 TEMPO_LIMITE = 1800
 PARALELO = 3       # chamadas ao Claude ao mesmo tempo, dentro de cada etapa (--paralelo)
 MAX_FALHAS = 3     # falhas que não são de cota antes de desistir de uma chamada
@@ -87,11 +102,51 @@ def faixa(p):
 
 
 def candidatas(banco):
-    """Abertas de texto do jogo original, sem áudio, ainda sem distratores e fora das recusadas."""
+    """Abertas do jogo original (de texto, ou com figura com --figuras), sem áudio, ainda sem distratores e fora das
+    recusadas."""
     recusadas = ler_json(RECUSADAS, {})
     return [p for p in banco.perguntas
-            if p["tipo"] == "aberta" and not p.get("exclusiva") and "audio" not in p and "imagem" not in p
+            if p["tipo"] == "aberta" and not p.get("exclusiva") and "audio" not in p and ("imagem" in p) == FIGURAS
             and not p.get("distratores") and p["id"] not in recusadas]
+
+
+_candidatos = {}
+
+
+def preparar_candidatos(banco):
+    """Índices das respostas das perguntas com figura do jogo original, por enunciado e por subtema e ângulo."""
+    por_enunciado, por_assunto = defaultdict(list), defaultdict(list)
+    for q in banco.perguntas:
+        if "imagem" in q and not q.get("exclusiva"):
+            por_enunciado[normalizar(q["pergunta"])].append(q["resposta"])
+            por_assunto[(q["subtema"], q["angulo"])].append(q["resposta"])
+    _candidatos.update(enunciado=por_enunciado, assunto=por_assunto)
+
+
+def candidatos_de(p, limite=15):
+    """Até `limite` respostas de outras perguntas com figura: primeiro as de mesmo enunciado ("De que país é esta
+    bandeira?"), depois as do mesmo subtema e ângulo, cada grupo embaralhado pelo id da pergunta."""
+    rnd = random.Random(p["id"])
+    vistos, saida = {normalizar(p["resposta"])}, []
+    for grupo in (_candidatos["enunciado"][normalizar(p["pergunta"])], _candidatos["assunto"][(p["subtema"], p["angulo"])]):
+        grupo = list(dict.fromkeys(grupo))
+        rnd.shuffle(grupo)
+        for r in grupo:
+            if normalizar(r) not in vistos and len(saida) < limite:
+                vistos.add(normalizar(r))
+                saida.append(r)
+    return saida
+
+
+def figura(p):
+    """O que o redator e os testadores precisam saber da figura: o caminho da imagem e se ela é uma silhueta."""
+    return {"imagem": str(IMAGENS / p["imagem"]["arquivo"]), "silhueta": "revelacao" in p["imagem"]}
+
+
+def chamar_etapa(prompt, esquema, modelo, esforco):
+    """chamar_com_espera, com a ferramenta Read e a pasta das imagens quando a rodada é de figuras."""
+    extra = {"ferramentas": ["Read"], "diretorios": [IMAGENS]} if FIGURAS else {}
+    return chamar_com_espera(prompt, esquema, modelo, esforco, tempo_limite=TEMPO_LIMITE, **extra)
 
 
 def selecionar(banco, n, temas, faixas, amostra, semente):
@@ -163,15 +218,16 @@ def pedir_distratores(arq, lote, banco, redator, rodada):
         itens = []
         for i, p in enumerate(lote, 1):
             a = banco.ancora_por_id.get(banco.resolver(p["ancora"]) or p["ancora"], {})
-            itens.append({"indice": i, "tema": p["tema"], "subtema": p["subtema"],
-                          "ancora": {"nome": a.get("nome", ""), "descricao": a.get("descricao", "")},
-                          "angulo": p["angulo"], "pergunta": p["pergunta"], "resposta": p["resposta"]})
-        prompt = preencher(ler_texto(PROMPTS_DIR / "converter_abertas.md"),
+            e = {"indice": i, "tema": p["tema"], "subtema": p["subtema"],
+                 "ancora": {"nome": a.get("nome", ""), "descricao": a.get("descricao", "")},
+                 "angulo": p["angulo"], "pergunta": p["pergunta"], "resposta": p["resposta"]}
+            if FIGURAS:
+                e.update(figura(p), candidatos=candidatos_de(p))
+            itens.append(e)
+        prompt = preencher(ler_texto(PROMPTS_DIR / PROMPTS[FIGURAS]["distratores"]),
                            lote=json.dumps(itens, ensure_ascii=False, indent=2))
-        modelo, esforco = REDATOR[redator]
         _contexto(rodada, f"distratores_{redator}")
-        saida = chamar_com_espera(prompt, ler_json(ESQUEMAS_DIR / "saida_converter_abertas.json"), modelo, esforco,
-                       tempo_limite=TEMPO_LIMITE)
+        saida = chamar_etapa(prompt, ler_json(ESQUEMAS_DIR / "saida_converter_abertas.json"), *REDATOR[redator])
         feito = {"ids": [p["id"] for p in lote], "itens": saida["itens"]}
         gravar_json(arq, feito)
     por_indice = {a["indice"]: a for a in feito["itens"]}
@@ -193,11 +249,14 @@ def prova_cega(arq, lote, rodada, rotulo, provador):
         itens = []
         for i, q in enumerate(lote, 1):
             alts, _ = alternativas(q)
-            itens.append({"indice": i, "tema": q["tema"], "pergunta": q["pergunta"], "alternativas": alts})
-        prompt = preencher(ler_texto(PROMPTS_DIR / "prova_cega.md"), lote=json.dumps(itens, ensure_ascii=False, indent=2))
+            e = {"indice": i, "tema": q["tema"], "pergunta": q["pergunta"], "alternativas": alts}
+            if FIGURAS:
+                e.update(figura(q))
+            itens.append(e)
+        prompt = preencher(ler_texto(PROMPTS_DIR / PROMPTS[FIGURAS]["prova"]),
+                           lote=json.dumps(itens, ensure_ascii=False, indent=2))
         _contexto(rodada, f"prova_{provador}_{rotulo}")
-        saida = chamar_com_espera(prompt, ler_json(ESQUEMAS_DIR / "saida_prova_cega.json"), *PROVADORES[provador],
-                       tempo_limite=TEMPO_LIMITE)
+        saida = chamar_etapa(prompt, ler_json(ESQUEMAS_DIR / "saida_prova_cega.json"), *{**PROVADORES, **PROVADORES_FIGURAS}[provador])
         feito = {"ids": [q["id"] for q in lote], "distratores": [q["distratores"] for q in lote], "itens": saida["itens"]}
         gravar_json(arq, feito)
     por_indice = {a["indice"]: a for a in feito["itens"]}
@@ -242,8 +301,9 @@ def criticar(arq, arq_fontes, lote, estado, banco, rodada, rotulo):
         for i, q in enumerate(lote, 1):
             a = banco.ancora_por_id.get(banco.resolver(q["ancora"]) or q["ancora"], {})
             provas = [pr for pr in (estado[q["id"]].get("prova") or {}).values() if pr]
+            # Na figura, a âncora é o que a imagem mostra (MANIFESTO §6), e o crítico, que não a vê, sabe disso.
             itens.append({"indice": i, "tema": q["tema"], "subtema": q["subtema"],
-                          "ancora": {"nome": a.get("nome", ""), "descricao": a.get("descricao", "")},
+                          ("mostra" if FIGURAS else "ancora"): {"nome": a.get("nome", ""), "descricao": a.get("descricao", "")},
                           "pergunta": q["pergunta"], "resposta": q["resposta"], "distratores": q["distratores"],
                           "prova_cega": [{"escolheu": pr["alternativas"][pr["escolha"]],
                                           "tambem_defensaveis": [pr["alternativas"][x] for x in pr["defensaveis"]],
@@ -251,7 +311,7 @@ def criticar(arq, arq_fontes, lote, estado, banco, rodada, rotulo):
                                           "comentario": pr["comentario"]} for pr in provas],
                           "avisos": estado[q["id"]].get("avisos", []),
                           "trechos": trechos.get(q["id"], [])})
-        prompt = preencher(ler_texto(PROMPTS_DIR / "criticar_distratores.md"),
+        prompt = preencher(ler_texto(PROMPTS_DIR / PROMPTS[FIGURAS]["critica"]),
                            lote=json.dumps(itens, ensure_ascii=False, indent=2))
         _contexto(rodada, f"critica_{rotulo}")
         saida = chamar_com_espera(prompt, ler_json(ESQUEMAS_DIR / "saida_criticar_distratores.json"), *CRITICO,
@@ -270,10 +330,12 @@ def rodar_redator(rodada, redator, ps, banco):
     `final` é [situação, motivo] e a situação é convertida, recusada (pelo redator), mantida (pelo crítico),
     invalida (conferência mecânica) ou sem_resposta."""
     pasta = PASTA / rodada
+    if FIGURAS:
+        preparar_candidatos(banco)
     print(f"\n[{redator}] 1. distratores ({len(ps)} perguntas)…", flush=True)
     red = {}
     for r in em_paralelo(pedir_distratores, [(pasta / f"1_{redator}_{k:02d}.json", lote, banco, redator, rodada)
-                                             for k, lote in enumerate(lotes(ps, TAM_LOTE["distratores"]), 1)]):
+                                             for k, lote in enumerate(lotes(ps, (TAM_LOTE_FIGURAS if FIGURAS else TAM_LOTE)["distratores"]), 1)]):
         red.update(r)
 
     estado, convertiveis = {}, []
@@ -293,17 +355,18 @@ def rodar_redator(rodada, redator, ps, banco):
                 e["avisos"] = bc.avisos_distratores(q)
                 convertiveis.append(q)
 
-    print(f"[{redator}] 3. prova às cegas ({len(convertiveis)} perguntas, {len(PROVADORES)} testadores)…", flush=True)
-    prova = {t: {} for t in PROVADORES}
-    for t in PROVADORES:
+    provadores = PROVADORES_FIGURAS if FIGURAS else PROVADORES
+    print(f"[{redator}] 3. prova às cegas ({len(convertiveis)} perguntas, {len(provadores)} testador(es))…", flush=True)
+    prova = {t: {} for t in provadores}
+    for t in provadores:
         for r in em_paralelo(prova_cega, [(pasta / f"2_{redator}_prova_{t}_{k:02d}.json", lote, rodada, redator, t)
-                                          for k, lote in enumerate(lotes(convertiveis, TAM_LOTE["prova"]), 1)]):
+                                          for k, lote in enumerate(lotes(convertiveis, (TAM_LOTE_FIGURAS if FIGURAS else TAM_LOTE)["prova"]), 1)]):
             prova[t].update(r)
     suspeitas = []
     for q in convertiveis:
         e = estado[q["id"]]
-        e["prova"] = {t: prova[t].get(q["id"]) for t in PROVADORES}
-        e["sinais"] = [z for t in PROVADORES for z in sinais_da_prova(e["prova"][t], t)] + e["avisos"]
+        e["prova"] = {t: prova[t].get(q["id"]) for t in provadores}
+        e["sinais"] = [z for t in provadores for z in sinais_da_prova(e["prova"][t], t)] + e["avisos"]
         if e["sinais"]:
             suspeitas.append(q)
         else:
@@ -314,7 +377,7 @@ def rodar_redator(rodada, redator, ps, banco):
     # Um arquivo de trechos por lote: os lotes rodam em paralelo.
     for r in em_paralelo(criticar, [(pasta / f"3_{redator}_critica_{k:02d}.json", pasta / f"3_{redator}_fontes_{k:02d}.json",
                                      lote, estado, banco, rodada, redator)
-                                    for k, lote in enumerate(lotes(suspeitas, TAM_LOTE["critica"]), 1)]):
+                                    for k, lote in enumerate(lotes(suspeitas, (TAM_LOTE_FIGURAS if FIGURAS else TAM_LOTE)["critica"]), 1)]):
         critica.update(r)
     for q in suspeitas:
         e, c = estado[q["id"]], critica.get(q["id"])
@@ -438,7 +501,8 @@ def gerar_relatorio(rodada):
             f"<article data-sit='{' '.join(sorted(situacoes))}' data-diverge='{int(len(situacoes) > 1)}'>"
             f"<header><span class='id'>{e(x['id'])}</span> {e(info.get('tema', ''))} › {e(info.get('subtema', ''))}"
             f" · {e(info.get('angulo', ''))} · faixa {e(x['faixa'])}</header>"
-            f"<p class='pergunta'>{e(x['pergunta'])}</p>"
+            + (f"<img class='fig' loading='lazy' alt='' src='../../../banco/imagens/{e(info['imagem'])}'>" if info.get("imagem") else "")
+            + f"<p class='pergunta'>{e(x['pergunta'])}</p>"
             f"<div class='cols'>{''.join(colunas)}</div></article>")
 
     pagina = PAGINA.format(rodada=e(rodada), total=total, resumo="".join(linhas_resumo), custos=linhas_custo,
@@ -469,6 +533,7 @@ PAGINA = """<!doctype html>
   article {{ background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; margin:10px 0; }}
   article header {{ font-size:13px; color:var(--suave); }} .id {{ font-family:ui-monospace, monospace; }}
   .pergunta {{ font-size:16px; margin:6px 0 10px; }}
+  .fig {{ display:block; max-width:260px; max-height:200px; margin:8px 0 0; border-radius:4px; background:#fff; }}
   .cols {{ display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; }}
   .col {{ border-top:1px solid var(--linha); padding-top:8px; }}
   .col h4 {{ margin:0 0 6px; font-size:14px; }}
@@ -583,9 +648,19 @@ def soltar_trava():
         TRAVA.unlink()
 
 
+def esperar_processo(pid):
+    """Espera o processo `pid` terminar (por exemplo, a conversão de texto, que segura a trava)."""
+    while True:
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True)
+        if str(pid) not in r.stdout:
+            return
+        time.sleep(60)
+
+
 def tudo(redator, temas):
-    """Todas as abertas de texto, tema a tema (os de menos múltiplas primeiro): rodada texto_<tema>, aplicação,
-    exportação e commit. Rodar de novo retoma de onde parou: cada lote já feito fica em trabalho/converter_abertas/."""
+    """Todas as abertas de texto (ou com figura, com --figuras), tema a tema (os de menos múltiplas primeiro): rodada
+    texto_<tema> (ou figura_<tema>), aplicação, exportação e commit. Rodar de novo retoma de onde parou: cada lote já
+    feito fica em trabalho/converter_abertas/."""
     trava()
     atexit.register(soltar_trava)
     banco = bc.Banco()
@@ -597,19 +672,19 @@ def tudo(redator, temas):
             PARAR.unlink()
             print("Arquivo PARAR encontrado; saindo.", flush=True)
             return
-        rodada = f"texto_{slug(tema)}"
+        rodada = f"{'figura' if FIGURAS else 'texto'}_{slug(tema)}"
         print(f"\n======== {tema} ({rodada}) — {time.strftime('%Y-%m-%d %H:%M')}", flush=True)
         rodar(rodada, 100000, [tema], ["A", "B"], [redator], False)
         aplicar(rodada, redator, simular=False)
-        ok = exportar_e_commitar(f"Conversão das abertas em múltipla escolha: {tema}")
+        ok = exportar_e_commitar(f"Conversão das abertas {'com figura ' if FIGURAS else ''}em múltipla escolha: {tema}")
         print(f"Commit: {'feito' if ok else 'nada a commitar'}", flush=True)
-    print(f"\nConversão de texto concluída — {time.strftime('%Y-%m-%d %H:%M')}", flush=True)
+    print(f"\nConversão {'das figuras' if FIGURAS else 'de texto'} concluída — {time.strftime('%Y-%m-%d %H:%M')}", flush=True)
 
 
 # ---------------------------------------------------------------- comandos
 
 def main():
-    global PARALELO
+    global PARALELO, FIGURAS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="comando", required=True)
     for nome in ("piloto", "rodar"):
@@ -622,6 +697,7 @@ def main():
         s.add_argument("--redatores", default="sonnet,haiku" if nome == "piloto" else "sonnet")
         s.add_argument("--amostra", action="store_true", default=nome == "piloto",
                        help="sorteia as perguntas em vez de pegá-las na ordem do banco")
+        s.add_argument("--figuras", action="store_true", help="as abertas com figura, e não as de texto")
     s = sub.add_parser("relatorio")
     s.add_argument("rodada")
     s = sub.add_parser("aplicar")
@@ -631,27 +707,38 @@ def main():
     s = sub.add_parser("tudo")
     s.add_argument("--temas", default="", help="temas separados por vírgula (padrão: todos)")
     s.add_argument("--redator", default="sonnet", choices=list(REDATOR))
+    s.add_argument("--figuras", action="store_true", help="as abertas com figura, e não as de texto")
+    s.add_argument("--esperar-pid", type=int, help="começa só depois que este processo terminar")
     for s in sub.choices.values():
         s.add_argument("--paralelo", type=int, default=PARALELO, help="chamadas ao Claude ao mesmo tempo")
         s.add_argument("--limite-sessao", type=float, default=95,
                        help="uso máximo da sessão de 5 horas, em %%, antes de esperar a renovação (100 = sem limite)")
     args = ap.parse_args()
     PARALELO = args.paralelo
+    FIGURAS = getattr(args, "figuras", False)
     claude_cli.LIMITE_SESSAO = None if args.limite_sessao >= 100 else args.limite_sessao / 100
 
     if args.comando in ("piloto", "rodar", "relatorio", "tudo"):
-        _info.update({p["id"]: {"tema": p["tema"], "subtema": p["subtema"], "angulo": p["angulo"]}
-                      for p in bc.Banco().perguntas})
+        _info.update({p["id"]: {"tema": p["tema"], "subtema": p["subtema"], "angulo": p["angulo"],
+                                "imagem": (p.get("imagem") or {}).get("arquivo")} for p in bc.Banco().perguntas})
     if args.comando in ("piloto", "rodar"):
         redatores = [r for r in args.redatores.split(",") if r]
         if any(r not in REDATOR for r in redatores):
             sys.exit(f"Redatores possíveis: {', '.join(REDATOR)}")
         temas = [t.strip() for t in args.temas.split(",") if t.strip()]
         faixas = [f.strip().upper() for f in args.faixas.split(",") if f.strip()]
-        rodar("piloto" if args.comando == "piloto" else args.rodada, args.n, temas, faixas, redatores, args.amostra)
+        nome = ("piloto_figuras" if FIGURAS else "piloto") if args.comando == "piloto" else args.rodada
+        rodar(nome, args.n, temas, faixas, redatores, args.amostra)
     elif args.comando == "relatorio":
         gerar_relatorio(args.rodada)
     elif args.comando == "tudo":
+        if args.esperar_pid:
+            print(f"Esperando o processo {args.esperar_pid} terminar…", flush=True)
+            esperar_processo(args.esperar_pid)
+            # As figuras só começam se a conversão de texto terminou todos os temas (e não foi parada com PARAR).
+            faltam = [t for t in carregar_canon() if not (PASTA / f"texto_{slug(t)}" / "resultado_sonnet.json").exists()]
+            if FIGURAS and faltam:
+                sys.exit(f"A conversão de texto não terminou ({', '.join(faltam)}); as figuras não começam.")
         tudo(args.redator, [t.strip() for t in args.temas.split(",") if t.strip()])
     else:
         aplicar(args.rodada, args.redator, args.simular)

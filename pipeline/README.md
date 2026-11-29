@@ -129,6 +129,9 @@ python pipeline/converter_abertas.py aplicar piloto --redator sonnet --simular
 python pipeline/converter_abertas.py aplicar piloto --redator sonnet   # grava no banco (autopiloto parado)
 powershell -ExecutionPolicy Bypass -File pipeline\iniciar_conversao.ps1   # `tudo`: todas as abertas de texto, tema a tema,
                                                                          # fora da conversa (saída em log/conversao_saida.txt)
+python pipeline/converter_abertas.py piloto --figuras --n 24 --redatores sonnet   # as abertas com figura
+powershell -ExecutionPolicy Bypass -File pipeline\iniciar_conversao.ps1 --figuras --esperar-pid <pid da de texto>
+                                                                         # (saída em log/conversao_figuras_saida.txt)
 ```
 
 | Etapa | Quem | Arquivo em `trabalho/converter_abertas/<rodada>/` |
@@ -137,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File pipeline\iniciar_conversao.ps1   # `tud
 | 2. conferência | Python: `erros_distratores` descarta; `avisos_distratores` manda para a crítica | — |
 | 3. prova às cegas | Dois testadores, Claude Haiku e Claude Sonnet, em esforço baixo, sem saber a certa: respondem e apontam alternativas também defensáveis ou eliminadas pelo enunciado; os sinais se somam. Nunca mede dificuldade | `2_<redator>_prova_<testador>_NN.json` |
 | 4. crítica das suspeitas | Claude (Sonnet, esforço médio), com os trechos das fontes: aprova, troca ou mantém só aberta | `3_<redator>_critica_NN.json`, `3_<redator>_fontes.json` |
-| 5. relatório e aplicação | Python: a convertida vira `multipla`. No `tudo`, cada tema é aplicado, exportado para o app e commitado (só o banco de perguntas, a pasta da conversão e o `perguntas.json` do app); o `tudo` segura a trava do autopiloto, espera a cota como ele, roda até 3 chamadas ao mesmo tempo (`--paralelo`) e para entre temas com `pipeline/PARAR` | `resultado_<redator>.json`, `relatorio.html`; recusadas em `trabalho/converter_abertas/recusadas.json` |
+| 5. relatório e aplicação | Python: a convertida vira `multipla`. Com `--figuras`, as abertas com figura: prompts próprios (`converter_figuras.md`, `prova_cega_figuras.md`, `criticar_distratores_figuras.md`), o redator e o testador (só o Haiku) abrem cada imagem, lotes de 12, e o relatório mostra a miniatura. No `tudo`, cada tema é aplicado, exportado para o app e commitado (só o banco de perguntas, a pasta da conversão e o `perguntas.json` do app); o `tudo` segura a trava do autopiloto, espera a cota como ele, roda até 3 chamadas ao mesmo tempo (`--paralelo`) e para entre temas com `pipeline/PARAR` | `resultado_<redator>.json`, `relatorio.html`; recusadas em `trabalho/converter_abertas/recusadas.json` |
 
 ## Autopiloto (programação até 10 000 perguntas)
 
