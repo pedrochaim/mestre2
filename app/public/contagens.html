@@ -131,7 +131,7 @@
   const nome = (t, i) => NOMES[t]?.[i] || `Cena ${i + 1}`;
   const titulo = t => t === "Qualquer" ? "★ Qualquer" : t || "Sem tema";
   const url = (t, i, mini) => `contagens.html?ver=${encodeURIComponent(t)}&cena=${i}${mini ? "&mini=1" : ""}`;
-  const ZERO = 3000;  // quanto o zero fica na tela antes de recomeçar (no jogo, só até a próxima pergunta entrar)
+  const ZERO = 3000;  // quanto o zero fica na tela antes de recomeçar (no jogo, 1,5 s, ZERO de arena-contagem.js, e até a próxima pergunta entrar)
 
   const q = new URLSearchParams(location.search), mini = q.has("mini");
   const lerUrl = () => { const u = new URLSearchParams(location.search); return u.has("ver") ? [u.get("ver"), +u.get("cena") || 0] : null; };

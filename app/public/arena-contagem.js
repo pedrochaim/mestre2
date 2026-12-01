@@ -23,6 +23,10 @@
 import { QUANTAS_ROLETAS, planejarRoleta, desenharRoleta } from "./arena-roleta.js";
 
 export const SEGUNDOS = 7;  // duração da contagem entre uma pergunta e outra (2026-11-24: de 10 para 7)
+// Quanto o zero fica na tela antes de a próxima pergunta ser pedida (2026-11-30): o fim de cada cena (o gol, "Feijão
+// pronto!", a borboleta saindo…) acontece depois do zero e leva perto de 1,5 s. A cena fica no zero até a pergunta nova
+// chegar, na tela grande e nos celulares.
+export const ZERO = 1.5;
 
 // Cores dos temas na identidade Metrô (as mesmas de CORES em arena-comum.js): [fundo, texto].
 export const CORES = {
@@ -34,7 +38,10 @@ export const CORES = {
 const CSS = `
 .contagem { --u: 1.8vmin; position: fixed; inset: 0; z-index: 5; pointer-events: none; display: grid; place-items: center;
             align-content: center; font-family: var(--fonte, system-ui, sans-serif);
-            background: radial-gradient(ellipse at center, #000d 0%, #0008 50%, #0003 80%); }
+            background: radial-gradient(ellipse at center, #000d 0%, #0008 50%, #0003 80%); animation: ct-entra .3s ease-out both; }
+/* A contagem entra aos poucos, por baixo da animação de quem acertou, que sai ao mesmo tempo. */
+@keyframes ct-entra { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .contagem { animation: none; } }
 .contagem .cena { display: grid; justify-items: center; gap: calc(1.2 * var(--u)); position: relative; max-width: 96vw; }
 .contagem .badge { border-radius: calc(.7 * var(--u)); padding: .25em .8em; font-size: calc(1.5 * var(--u)); font-weight: 800; }
 .contagem .rot { font-size: calc(2.2 * var(--u)); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #fff;
@@ -3378,7 +3385,8 @@ const fogo = {
 // ---------------------------------------------------------------- 9. Desova dos corais
 // Recife à noite, poucos dias depois da lua cheia. A cada segundo, uma colônia de coral fica pronta: aparecem nas bocas dos
 // pólipos as bolinhas cor-de-rosa (os pacotes de óvulos e espermatozoides). Nos três últimos, elas pulsam. No zero, todas
-// soltam ao mesmo tempo, e a água se enche de bolinhas subindo, como neve ao contrário.
+// soltam ao mesmo tempo, e a água se enche de bolinhas subindo, como neve ao contrário (dentro da vinheta da água, sem
+// passar por cima do título).
 const COLONIAS = (() => {
   const domo = (cx, cy, rx, ry, n) => Array.from({ length: n }, (_, i) => { const a = Math.PI * (.12 + .76 * i / (n - 1)); return [cx - rx * .92 * Math.cos(a), cy - ry * .92 * Math.sin(a)]; });
   return [
@@ -3409,7 +3417,7 @@ const corais = {
       <path d="M-12 116 Q30 110 70 118 T150 116 T232 120 L232 140 L-12 140 Z" fill="#0d1820"/>
     </g>
     ${COLONIAS.map(c => `<g class="colonia${c.k < 8 - s || s === 0 ? " pronta" : ""}${s > 0 && c.k === 7 - s ? " nova" : ""}" data-k="${c.k}">${c.forma}<g class="pacotes">${c.p.map(([x, y]) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="1.5"/>`).join("")}</g></g>`).join("")}
-    <g class="ovulos">${OVULOS}</g>
+    <g class="ovulos" mask="url(#na-cor-v)">${OVULOS}</g>
     <text class="num" x="40" y="52" text-anchor="middle">${s}</text>
   </svg></div>`,
   depois: (c, s) => { const svg = marcar(c, s); svg.querySelectorAll(".colonia").forEach(g => { const k = +g.dataset.k, pronta = s === 0 || k < 8 - s;

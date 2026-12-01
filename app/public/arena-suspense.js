@@ -283,10 +283,13 @@ const RITMOS = [700, 520, 380];          // o batimento acelera a cada alternati
 const ELIMINA = INICIO + VOTOS + PAUSA;  // começo das eliminações
 export const TEMPOS = {
   revelaEm: ELIMINA + 3 * TREME + 2 * DEPOIS_ERRADA + DEPOIS_ULTIMA,
+  // Quanto a tela grande segura a certa acesa antes da animação de quem acertou (o celular espera o mesmo).
+  segura: SEGURA,
   // O ritmo do batimento (ms por batida) num instante do suspense, para o celular pulsar junto.
   ritmoEm: ms => ms < ELIMINA ? 900 : RITMOS[Math.min(2, Math.floor((ms - ELIMINA) / (TREME + DEPOIS_ERRADA)))],
 };
 const espera = ms => new Promise(r => setTimeout(r, ms));
+const oculta = () => typeof document !== "undefined" && document.hidden;
 
 function faiscas(el) {
   const cores = ["#4cc485", "#ffd23f", "#ffffff", "#7c9cf5"];
@@ -318,33 +321,46 @@ export async function animar({ cartao, opcoes, certa, votos, valendo }) {
   const todos = [], nVotos = [];
   [...opcoes.children].forEach((_, i) => { const b = votos(i); nVotos[i] = b.length; for (const x of b) todos.push([i, x]); });
   for (let k = todos.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [todos[k], todos[j]] = [todos[j], todos[k]]; }
+  // Cada passo tem hora marcada, contada do começo (2026-11-30): um temporizador atrasado não empurra os seguintes. Com a
+  // página oculta, o navegador segura os temporizadores (um por segundo, ou menos), e o suspense chegava a durar minutos;
+  // agora, oculta, os passos seguem sem esperar e sem som, e só o fim é esperado, numa espera só (o suspense acaba na hora
+  // de sempre, junto com o dos celulares). Um passo que chega atrasado (a página voltou a aparecer) não toca.
+  const t0 = performance.now();
+  const ate = async (ms, fim = false) => { const falta = t0 + ms - performance.now(); if (falta > 0 && (fim || !oculta())) await espera(falta); };
+  const soa = ms => pronto() && !oculta() && performance.now() - (t0 + ms) < 300;
   try {
     cartao.classList.add("tensa"); cartao.style.setProperty("--bpm", "900ms");
-    batimento(900, P);
-    await espera(INICIO);
+    if (!oculta()) batimento(900, P);
+    let t = INICIO;
+    await ate(t);
     const passo = todos.length ? Math.min(260, VOTOS / todos.length) : VOTOS;
     for (const [k, [i, b]] of todos.entries()) {
       if (!valendo()) return;
       b.classList.add("cai"); lugar(i).append(b);
-      if (pronto()) P.tique(Math.max(1, 3 - Math.floor(k * 3 / todos.length)));
-      await espera(passo);
+      if (soa(t)) P.tique(Math.max(1, 3 - Math.floor(k * 3 / todos.length)));
+      t += passo;
+      await ate(t);
     }
-    await espera(VOTOS - passo * todos.length + PAUSA);
+    t = ELIMINA;
+    await ate(t);
     const erradas = [...opcoes.children].map((_, i) => i).filter(i => i !== certa).sort((a, b) => nVotos[a] - nVotos[b]);
     for (const [k, i] of erradas.entries()) {
       if (!valendo()) return;
-      const ritmo = RITMOS[Math.min(k, RITMOS.length - 1)];
-      cartao.style.setProperty("--bpm", `${ritmo}ms`); batimento(ritmo, P);
-      li(i).classList.add("treme"); if (pronto()) P.virada();
-      await espera(TREME);
-      li(i).classList.remove("treme"); li(i).classList.add("fora"); if (pronto()) P.erro();
-      if (k === erradas.length - 1) batimento(0);  // silêncio antes da certa
-      await espera(k === erradas.length - 1 ? DEPOIS_ULTIMA : DEPOIS_ERRADA);
+      const ritmo = RITMOS[Math.min(k, RITMOS.length - 1)], ultima = k === erradas.length - 1;
+      cartao.style.setProperty("--bpm", `${ritmo}ms`); if (!oculta()) batimento(ritmo, P);
+      li(i).classList.add("treme"); if (soa(t)) P.virada();
+      t += TREME;
+      await ate(t);
+      li(i).classList.remove("treme"); li(i).classList.add("fora"); if (soa(t)) P.erro();
+      if (ultima || oculta()) batimento(0);  // silêncio antes da certa
+      t += ultima ? DEPOIS_ULTIMA : DEPOIS_ERRADA;
+      await ate(t);
     }
     if (!valendo() || !li(certa)) return;
     cartao.classList.remove("tensa");
-    li(certa).classList.add("certa", "acende"); if (pronto()) P.acerto(); faiscas(li(certa));
-    await espera(SEGURA);
+    li(certa).classList.add("certa", "acende"); if (soa(t)) P.acerto(); faiscas(li(certa));
+    t += SEGURA;
+    await ate(t, true);
   } finally {
     batimento(0);
     cartao.classList.remove("tensa");

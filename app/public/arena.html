@@ -130,9 +130,11 @@
     #opcoes li.treme { animation: tremer .38s linear; }
     @keyframes tremer { 0%, 100% { transform: none; } 20% { transform: translateX(-.8vmin) rotate(-.6deg); }
                         40% { transform: translateX(.8vmin) rotate(.6deg); } 60% { transform: translateX(-.5vmin); } 80% { transform: translateX(.5vmin); } }
-    #opcoes li.fora { opacity: .22; filter: grayscale(1); border-color: var(--linha); }
-    #opcoes li.fora .texto { text-decoration: line-through; }
-    #cartao { position: relative; }
+    /* As eliminadas no suspense continuam assim depois da revelação (2026-11-30), sem pular para o apagado de .revelada. */
+    #opcoes li.fora, #opcoes.revelada li.fora { opacity: .22; filter: grayscale(1); border-color: var(--linha); }
+    #opcoes li.fora .texto, #zoom li.fora .texto { text-decoration: line-through; }
+    #zoom ol.revelada li.fora { opacity: .22; filter: grayscale(1); }
+    #cartao { position: relative; transition: box-shadow .4s; }
     #opcoes { perspective: 120vmin; }
     #cartao.tensa #opcoes li:not(.fora):not(.certa):not(.treme) { animation: batida var(--bpm, 900ms) ease-in-out infinite; }
     @keyframes batida { 0%, 100% { border-color: var(--linha); box-shadow: none; }
@@ -320,12 +322,12 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
-  import { collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs,
+  import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs,
            getDocFromServer, getDocsFromServer, writeBatch, serverTimestamp, increment, Timestamp }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
   import * as L from "./linear.js";
   import * as S from "./arena-suspense.js";
-  import { SEGUNDOS, criarContagem } from "./arena-contagem.js";
+  import { SEGUNDOS, ZERO, criarContagem } from "./arena-contagem.js";
   import { criarResultado, escolherResultado } from "./arena-resultado.js";
   import { personalizadosProntos } from "./arena-avatares.js";
   import { db, entrarAnonimo, LETRAS, PRAZOS, PRAZO_PADRAO, OPCOES, CORES, abrev, corDe, $, el, esc, umDe, peao, ficha,
@@ -343,7 +345,7 @@
   let desligarRespostas = null, nRespostas = null;
   let nVisto = null;          // última rodada vista, para acertar o relógio só nas que começam ao vivo
   let ocupado = false;        // sorteando ou fechando uma rodada
-  let proximaEm = null;       // instante (local) da próxima pergunta automática
+  let proximaEm = null;       // instante (local) do zero da contagem da próxima pergunta automática
   let proximaSorteada = null; // {n, p}: a próxima pergunta, sorteada quando a contagem começa (o tema dela escolhe a animação)
   let agendadaPara = null;    // rodada cuja próxima pergunta automática já foi agendada (uma vez por rodada)
   let zoomAutoN = null;      // rodada cuja figura o modo automático já abriu
@@ -356,6 +358,7 @@
   // e os jogadores não mudam até ela acabar, para nada entregar a resposta antes da hora.
   let abertaVista = null;     // última rodada vista ainda aberta (respondendo ou encerrada) neste aparelho
   let suspense = null;        // {n}: a rodada cuja revelação está em suspense
+  let foraDe = null;          // rodada cujo suspense terminou aqui: as erradas ficam eliminadas na revelação
   const emSuspense = () => suspense !== null && partida.rodada?.n === suspense.n;
   // As casas de antes da revelação: guardadas enquanto a rodada está aberta e mostradas enquanto ela está em "encerrada"
   // ou em suspense, chegue antes a atualização dos jogadores ou a da partida.
@@ -590,6 +593,7 @@
     }).catch(() => {}).finally(() => {
       if (suspense?.n !== r.n) return;
       suspense = null;
+      foraDe = r.n;  // a revelação desenha as erradas como o suspense as deixou (eliminadas)
       if (p?.imagem?.revelacao) figuraDe = null;  // a figura de revelação só agora
       guardarPontos();
       desenhar();
@@ -600,7 +604,7 @@
   // Quem acertou e quem errou (2026-11-26, arena-resultado.js): logo depois da revelação vista ao vivo (no fim do suspense,
   // se ele estiver ligado), uma animação de 3,6 s com todos os jogadores, o avatar e quanto cada um andou, sorteada entre
   // quatro pela rodada (a mesma nos celulares, que mostram só o próprio jogador). No modo automático, a contagem da
-  // próxima pergunta espera ela acabar. O som toca com o suspense ligado.
+  // próxima pergunta espera ela começar a sair e entra por baixo dela. O som toca com o suspense ligado.
   const telaResultado = criarResultado($("acertos"));
   let resultadoDe = null;  // a rodada cuja animação já começou neste aparelho
   const emResultado = () => telaResultado.visivel;
@@ -665,15 +669,20 @@
       // A pergunta sorteada no começo da contagem (a do tema que a animação mostrou); sem ela, sorteia agora.
       const p = (proximaSorteada?.n === n && proximaSorteada.p) || sortear(n);
       proximaSorteada = null;
-      if (!p) return ($("msg").textContent = "As perguntas de múltipla escolha acabaram nesta partida.");
-      await addDoc(collection(db, "partidas", codigo, "sorteios"), { pergunta: p.id, em: serverTimestamp() });
+      if (!p) { proximaEm = null; return ($("msg").textContent = "As perguntas de múltipla escolha acabaram nesta partida."); }
       // "figura": o arquivo da figura (img/…), para o celular poder mostrá-la; false sem figura. A de revelação não vai.
       const dados = { rodada: { n, pergunta: p.id, tema: p.tema, subtema: p.subtema, enunciado: p.pergunta,
         opcoes: embaralhar([p.resposta, ...p.distratores]), figura: p.imagem ? p.imagem.arquivo : false, prazo: partida.prazo || PRAZO_PADRAO,
         fase: "respondendo", inicio: serverTimestamp() } };
       if (!partida.inicio) dados.inicio = serverTimestamp();
-      await updateDoc(doc(db, "partidas", codigo), dados);
+      // O sorteio e a rodada num lote só (2026-11-30): a pergunta aparece na hora neste aparelho, sem esperar o servidor
+      // confirmar o sorteio (antes, a pergunta anterior voltava à tela entre o fim da contagem e a pergunta nova).
+      const lote = writeBatch(db);
+      lote.set(doc(collection(db, "partidas", codigo, "sorteios")), { pergunta: p.id, em: serverTimestamp() });
+      lote.update(doc(db, "partidas", codigo), dados);
+      await lote.commit();
     } catch (e) {
+      proximaEm = null;  // a contagem parada no zero sai da tela
       $("erro").textContent = "Erro: " + e.message;
     } finally {
       ocupado = false;
@@ -747,12 +756,14 @@
   // Relógio: a contagem na tela e, na tela que comanda, o fechamento quando todos responderam e a próxima pergunta do
   // modo automático. O fim do prazo não faz nada sozinho (2026-11-23): a contagem é só um aviso, as respostas continuam
   // valendo, e quem comanda mostra a resposta quando quiser. Com todos respondendo, a resposta aparece sozinha; no modo
-  // automático, a próxima pergunta sai ESPERA_PROXIMA (7 s) depois, mas só se todos tiverem respondido.
+  // automático, a contagem de ESPERA_PROXIMA (7 s) começa quando a animação de quem acertou sai, e a próxima pergunta sai
+  // ZERO (1,5 s) depois do zero, mas só se todos tiverem respondido.
   // Sons do relógio (experimental, com o suspense): na tela grande, um som quando a pergunta aparece ao vivo, um
   // tique-taque a cada segundo do prazo e um aviso quando ele acaba. Só para a rodada vista aberta neste aparelho.
   let relogioDe = null, segundoTocado = null;  // rodada e último segundo já tocados
   setInterval(() => {
     vigiarResultado();
+    cuidarDaProxima();
     desenharAvisoProxima();  // a contagem da próxima pergunta, com o som dela, no passo de 50 ms (ritmo certo)
     const r = partida.rodada;
     if (!codigo || !r || r.fase !== "respondendo" || !partida.experimental || !r.inicio || r.inicio.toMillis() > agora() + 1000) return;
@@ -778,24 +789,35 @@
       if (todosResponderam()) fechar();
     } else if (r.fase === "encerrada" && Date.now() - tentouFecharEm > 3000) {
       fechar();
-    } else if (r.fase === "revelada" && automatico && !partida.fim && !ocupado) {
-      if (proximaEm === null && agendadaPara !== r.n && todosResponderam() && !emSuspense() && !emResultado()) {
-        agendadaPara = r.n;
-        marcarProxima(r.n);
-        desenharControles();
-      }
-      if (proximaEm !== null && Date.now() >= proximaEm) {
-        proximaEm = null;
-        novaRodada();
-      }
     }
   }, 200);
 
-  // Marca a próxima pergunta automática daqui a ESPERA_PROXIMA segundos. A próxima pergunta já é sorteada aqui, porque a
-  // animação da contagem é a do tema dela; a contagem vai para a partida ("proxima": {n, em, tema}, em ms na hora do
-  // servidor estimada), para os celulares a mostrarem também.
+  // Modo automático, na tela que comanda (no passo de 50 ms): com a resposta à mostra e todos tendo respondido, marca a
+  // contagem da próxima pergunta logo que o suspense acaba e a animação de quem acertou começa a sair (a contagem entra
+  // por baixo dela, sem piscar a pergunta respondida entre as duas). A próxima pergunta é pedida ZERO segundos depois do
+  // zero (2026-11-30): o fim de cada cena acontece depois do zero, e antes a cena sumia no zero. Até a pergunta nova
+  // chegar, a contagem fica no zero; proximaEm volta a null quando ela chega (receberPartida) ou se o pedido falhar.
+  let pedidaPara = null;  // rodada cuja próxima pergunta automática já foi pedida
+  function cuidarDaProxima() {
+    const r = partida.rodada;
+    if (!codigo || !souAnfitriao() || r?.fase !== "revelada" || !automatico || partida.fim || ocupado) return;
+    if (proximaEm === null && agendadaPara !== r.n && todosResponderam() && !emSuspense() && !telaResultado.prende) {
+      agendadaPara = r.n;
+      marcarProxima(r.n);
+      desenharControles();
+    }
+    if (proximaEm !== null && pedidaPara !== r.n && Date.now() >= proximaEm + ZERO * 1000) {
+      pedidaPara = r.n;
+      novaRodada();
+    }
+  }
+
+  // Marca a próxima pergunta automática: o zero da contagem daqui a ESPERA_PROXIMA segundos (proximaEm). A próxima
+  // pergunta já é sorteada aqui, porque a animação da contagem é a do tema dela; a contagem vai para a partida ("proxima":
+  // {n, em, tema}, em ms na hora do servidor estimada), para os celulares a mostrarem também.
   function marcarProxima(n) {
     proximaEm = Date.now() + ESPERA_PROXIMA * 1000;
+    pedidaPara = null;
     if (proximaSorteada?.n !== n + 1) proximaSorteada = { n: n + 1, p: sortear(n + 1) };
     const tema = proximaSorteada.p?.tema || "";
     if (souAnfitriao()) updateDoc(doc(db, "partidas", codigo), { proxima: { n, em: Math.round(proximaEm + agora() - Date.now()), tema } })
@@ -1020,6 +1042,7 @@
     $("opcoes").replaceChildren(...r.opcoes.map((texto, i) => {
       const li = el("li");
       if (revelada && i === r.certa) li.classList.add("certa");
+      else if (revelada && foraDe === r.n) li.classList.add("fora");
       li.append(el("span", { className: "letra", textContent: OPCOES[i] }), el("span", { className: "texto", textContent: texto }));
       // Revelada a resposta, quem escolheu cada alternativa.
       if (revelada) {
@@ -1064,10 +1087,12 @@
   let contagemSomFim = null;  // quando acaba a contagem que está com som (para calar a torcida se ela for interrompida)
   const contagem = criarContagem($("aviso-proxima"));
   // "Próxima pergunta em" e o número de segundos no meio da tela, enquanto a próxima automática está marcada, com a
-  // animação do tema da próxima pergunta (arena-contagem.js; a mesma nos celulares).
+  // animação do tema da próxima pergunta (arena-contagem.js; a mesma nos celulares). Depois do zero, a cena fica até a
+  // pergunta nova chegar (no máximo ZERO + 4 s, se o pedido se perder).
   function desenharAvisoProxima() {
     const r = partida.rodada;
-    const ver = Boolean(codigo) && r?.fase === "revelada" && proximaEm !== null && !emSuspense() && !emResultado() && !partida.fim;
+    const ver = Boolean(codigo) && r?.fase === "revelada" && proximaEm !== null && !emSuspense() && !telaResultado.prende
+      && !partida.fim && Date.now() < proximaEm + (ZERO + 4) * 1000;
     if (!ver) {
       // Interrompida antes do zero (pausa, fim da partida): a torcida do futebol para junto. No zero, deixa o gol soar.
       if (contagemSomFim !== null && Date.now() < contagemSomFim - 400) S.pararContagem();

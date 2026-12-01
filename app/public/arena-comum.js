@@ -95,12 +95,16 @@ export function ficha(j, extra = "") {
 
 // Relógio da rodada. O prazo conta do "inicio" gravado pelo servidor; quem decide se a resposta chegou a tempo é a
 // regra do Firestore, com a hora do servidor e uma folga. Cada aparelho usa o próprio relógio, corrigido quando vê uma
-// rodada começar ao vivo: se o "inicio" do servidor parecer longe da hora local, a diferença vira a correção.
-let correcao = 0;
-export const agora = () => Date.now() + correcao;
+// rodada começar ao vivo: o "inicio" do servidor menos a hora local é a diferença entre os relógios, menos o atraso da
+// rede. Desde 2026-11-30, vale a maior diferença vista (a de menor atraso), sem a folga de 1,5 s de antes, que deixava a
+// contagem do celular até 1,5 s fora da tela grande; uma rodada que chega atrasada (o celular voltou da tela bloqueada)
+// não puxa a correção para trás.
+const LATENCIA = 60;  // o atraso mínimo da rede, em ms, somado à diferença
+let diferencaMax = null;
+export const agora = () => Date.now() + (diferencaMax === null ? 0 : diferencaMax + LATENCIA);
 export function acertarRelogio(inicioMs) {
   const diferenca = inicioMs - Date.now();
-  if (Math.abs(diferenca - correcao) > 1500) correcao = diferenca + 150;
+  if (diferencaMax === null || diferenca > diferencaMax) diferencaMax = diferenca;
 }
 export const restante = rodada => {
   const inicio = rodada?.inicio?.toMillis?.();

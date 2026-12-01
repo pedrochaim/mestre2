@@ -403,26 +403,38 @@ function instalarCss() {
   const s = document.createElement("style"); s.id = "css-acertos"; s.textContent = CSS; document.head.append(s);
 }
 // Liga a animação a um elemento da página (vazio, com hidden). mostrar(id, k, jogadores, celular, todos) começa a animação k
-// (uma vez por id, a rodada) e devolve a cena (para o som); ela some sozinha no fim. visivel diz se ainda está na tela.
+// (uma vez por id, a rodada) e devolve a cena (para o som); ela some sozinha no fim. visivel diz se ainda está na tela;
+// prende, se ainda não começou a sair (a contagem da próxima pergunta já pode entrar por baixo dela).
+// O fim segue o relógio, não os quadros (2026-11-30): com a página oculta (aba em segundo plano, janela minimizada), o
+// navegador para de desenhar, e a animação ficava presa na tela, segurando o modo automático. Agora um temporizador e as
+// consultas a visivel e prende a encerram na hora, desenhando ou não.
 export function criarResultado(caixa) {
   instalarCss();
-  let atual = null;  // {id, k, cena, inicio, raf, canvas, saindo}
-  function laco() {
-    if (!atual) return;
-    const t = (performance.now() - atual.inicio) / 1000, cv = atual.canvas;
-    if (t > DURACAO + SAIDA) return esconder();
+  let atual = null;  // {id, k, cena, inicio, raf, canvas, saindo, timers}
+  const decorrido = () => (performance.now() - atual.inicio) / 1000;
+  // Confere o relógio: começa a saída depois de DURACAO e some depois de DURACAO + SAIDA. Devolve falso se sumiu.
+  function conferir() {
+    if (!atual) return false;
+    const t = decorrido();
+    if (t > DURACAO + SAIDA) { esconder(); return false; }
     if (t > DURACAO && !atual.saindo) { atual.saindo = true; caixa.classList.remove("visivel"); }
+    return true;
+  }
+  function laco() {
+    if (!conferir()) return;
+    const t = decorrido(), cv = atual.canvas;
     const w = cv.clientWidth, h = cv.clientHeight;
     if (w > 10 && h > 10) {
       const dpr = Math.min(1.5, window.devicePixelRatio || 1), W = Math.round(w * dpr), Hd = Math.round(h * dpr);
       if (cv.width !== W || cv.height !== Hd) { cv.width = W; cv.height = Hd; }
       const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-      OPCOES[atual.k].desenhar(c, w, h, clamp(t, 0, DURACAO), atual.cena);
+      try { OPCOES[atual.k].desenhar(c, w, h, clamp(t, 0, DURACAO), atual.cena); }
+      catch (e) { console.warn("Animação de quem acertou:", e); }  // um quadro com erro não para as outras
     }
     atual.raf = requestAnimationFrame(laco);
   }
   function esconder() {
-    if (atual) cancelAnimationFrame(atual.raf);
+    if (atual) { cancelAnimationFrame(atual.raf); atual.timers.forEach(clearTimeout); }
     atual = null;
     caixa.classList.remove("visivel");
     caixa.hidden = true;
@@ -439,13 +451,16 @@ export function criarResultado(caixa) {
       const a = cena.certos.length;
       caixa.setAttribute("aria-label", celular ? (a ? "Você acertou" : "Você não acertou") : `${a} acertaram, ${cena.errados.length} erraram`);
       caixa.hidden = false;
-      atual = { id, k: Math.max(0, Math.min(OPCOES.length - 1, k)), cena, inicio: performance.now(), raf: 0, canvas: caixa.querySelector("canvas"), saindo: false };
-      requestAnimationFrame(() => caixa.classList.add("visivel"));
+      atual = { id, k: Math.max(0, Math.min(OPCOES.length - 1, k)), cena, inicio: performance.now(), raf: 0, canvas: caixa.querySelector("canvas"),
+                saindo: false, timers: [] };
+      atual.timers = [DURACAO, DURACAO + SAIDA].map(s => setTimeout(conferir, s * 1000 + 20));
+      requestAnimationFrame(() => { if (atual && !atual.saindo) caixa.classList.add("visivel"); });
       laco();
       return cena;
     },
     esconder,
-    get visivel() { return atual !== null; },
+    get visivel() { return conferir(); },
+    get prende() { return conferir() && !atual.saindo; },
     get id() { return atual?.id ?? null; },
   };
 }
