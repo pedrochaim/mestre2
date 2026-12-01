@@ -284,6 +284,7 @@
         <div id="fim-nomes" class="colocados"></div>
         <div id="fim-resto" class="chips resto"></div>
         <p id="fim-duracao" class="suave"></p>
+        <p><button id="fim-festa" hidden>🏆 Ver a comemoração de novo</button></p>
       </div>
     </section>
 
@@ -297,6 +298,9 @@
       </div>
       <span class="z-dica">Toque para voltar</span>
     </div>
+
+    <!-- Comemoração dos vencedores, no fim da partida (arena-vencedores.js); tocar volta -->
+    <div id="festa" hidden></div>
 
     <section>
       <ol id="sequencia" hidden aria-label="Ordem dos temas das perguntas"></ol>
@@ -339,6 +343,7 @@
   import { SEGUNDOS, ZERO, criarContagem } from "./arena-contagem.js";
   import { criarResultado, escolherResultado } from "./arena-resultado.js";
   import { personalizadosProntos } from "./arena-avatares.js";
+  import { criarFesta, escolherFesta } from "./arena-vencedores.js";
   import { db, entrarAnonimo, LETRAS, PRAZOS, PRAZO_PADRAO, OPCOES, CORES, abrev, corDe, $, el, esc, umDe, peao, ficha,
            agora, acertarRelogio, restante, manterAcesa } from "./arena-comum.js";
 
@@ -692,6 +697,7 @@
     suspense = null; abertaVista = null;
     contagem.esconder();
     telaResultado.esconder(); S.pararResultado();
+    festa.esconder(); festaDe = null;
     fecharMenu();
     codigo = null; partida = {}; jogadores = []; respostas = []; usadas = new Map();
     history.replaceState(null, "", location.pathname);
@@ -1021,7 +1027,8 @@
     });
     $("prazos").querySelectorAll("button").forEach(b => { b.disabled = !souAnfitriao(); });
     if (r && !fim && !emSuspense()) desenharPergunta(r);
-    if (fim) desenharFim();
+    if (fim) { desenharFim(); iniciarFesta(); }
+    else if (festa.id) festa.esconder();
     desenharJogadores();
     desenharSequencia();
     // Enquanto um peão é arrastado, o tabuleiro não é redesenhado, para não perder o arrasto.
@@ -1238,18 +1245,47 @@
 
   // A classificação final: quem chegou, pela ordem da chegada (o 1º, ou os 1ºs, venceram), e os outros, pela casa.
   // Partidas de antes de 2026-12-01 (sem "chegada") mostram só os vencedores.
+  const classificacaoFinal = () => partida.chegada ? L.classificacaoDaArena(jogadores, chegada(), casaDe)
+    : jogadores.filter(j => (partida.vencedores || []).includes(j.id)).map(j => ({ j, pos: 1, chegou: true }));
+  const textoDuracao = () => {
+    const d = partida.duracao;
+    return Number.isInteger(d) ? `Partida de ${Math.floor(d / 60)} min ${d % 60} s, em ${partida.rodada?.n || 0} perguntas.` : "";
+  };
   function desenharFim() {
-    const classif = partida.chegada ? L.classificacaoDaArena(jogadores, chegada(), casaDe)
-      : jogadores.filter(j => (partida.vencedores || []).includes(j.id)).map(j => ({ j, pos: 1, chegou: true }));
+    const classif = classificacaoFinal();
     const primeiros = classif.filter(c => c.chegou && c.pos === 1).length;
     $("fim-titulo").textContent = primeiros > 1 ? "🏆 Empate no 1º lugar!" : "🏁 Fim de partida";
     $("fim-nomes").replaceChildren(...classif.filter(c => c.chegou).flatMap(c =>
       [el("span", { className: "pos", textContent: c.pos === 1 ? "🏆 1º" : `${c.pos}º` }), ficha(c.j)]));
     $("fim-resto").replaceChildren(...classif.filter(c => !c.chegou).map(c =>
       ficha(c.j, `<span class="casa">${c.pos}º · casa ${casaDe(c.j)}</span>`)));
-    const d = partida.duracao;
-    $("fim-duracao").textContent = Number.isInteger(d) ? `Partida de ${Math.floor(d / 60)} min ${d % 60} s, em ${partida.rodada?.n || 0} perguntas.` : "";
+    $("fim-duracao").textContent = textoDuracao();
+    $("fim-festa").hidden = !primeiros;
   }
+
+  // A comemoração dos vencedores (2026-12-01, arena-vencedores.js): quando a partida acaba, o pódio ou os fogos, sorteados
+  // pela semente da partida, cobrem o palco, uma vez por partida neste aparelho (de novo ao recarregar ou reabrir). Espera a
+  // animação de quem acertou na última rodada: ela começa logo depois do desenho que mostra o fim, e por isso a
+  // comemoração só confere um instante depois. Tocar fecha e mostra o fim de antes, com o tabuleiro; "Ver a comemoração
+  // de novo" repete.
+  const festa = criarFesta($("festa"));
+  let festaDe = null;        // partida cuja comemoração já começou neste aparelho
+  let festaEsperando = null; // temporizador da próxima conferência
+  function iniciarFesta(forcar = false) {
+    if (festaEsperando || (!forcar && festaDe === codigo)) return;
+    festaEsperando = setTimeout(() => {
+      festaEsperando = null;
+      if (!codigo || !partida.fim || emSuspense() || (!forcar && festaDe === codigo)) return;
+      if (emResultado()) return iniciarFesta(forcar);
+      const classif = classificacaoFinal(), colocados = classif.filter(c => c.chegou);
+      if (!colocados.some(c => c.pos === 1)) return;  // os jogadores ainda não chegaram: o próximo desenho tenta de novo
+      festaDe = codigo;
+      fecharZoom();
+      festa.mostrar(codigo, escolherFesta(partida.semente || 0), { colocados,
+        resto: classif.filter(c => !c.chegou).map(c => ({ ...c, casa: casaDe(c.j) })), duracao: textoDuracao() });
+    }, forcar ? 0 : 300);
+  }
+  $("fim-festa").onclick = () => iniciarFesta(true);
 
   function desenharControles() {
     const r = partida.rodada;
