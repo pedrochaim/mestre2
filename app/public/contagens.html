@@ -8,18 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@600&display=swap" rel="stylesheet">
-  <title>Mestre2 · Contagens da Arena</title>
+  <title>Mestre2 · Animações da Arena</title>
   <style>
-    /* Galeria das contagens da Arena (arena-contagem.js): todas as cenas, em miniatura, e cada uma em tela cheia
-       (?ver=<tema>&cena=<n>). As miniaturas são a própria página em tela cheia, num iframe reduzido (?mini=1), para
-       as medidas em vmin saírem como na TV ou no celular. Cada cena repete: 7 s de contagem, o zero, e de novo.
-       Som (2026-11-24): só na tela cheia, o mesmo da tela grande do jogo (arena-suspense.js): o próprio da cena (as de
-       Esportes, as novas de Geografia, Ciências e Entretenimento e, desde 2026-11-27, as nove novas de Cotidiano e as dez de Natureza) ou um dos
-       dez sons de contagem, sorteado a cada volta. As miniaturas ficam mudas.
-       ★ Qualquer (2026-11-26): as quatro roletas (arena-roleta.js), cada volta parando num tema sorteado. */
+    /* Galeria das animações da Arena (2026-12-01; até então, só as contagens): na ordem da partida, a contagem da
+       próxima pergunta (arena-contagem.js, por tema, e as roletas de ★ Qualquer, arena-roleta.js), a revelação da
+       resposta (Votos e eliminação, arena-suspense.js), quem acertou (as quatro de arena-resultado.js, na tela grande e
+       no celular) e a comemoração do fim (arena-vencedores.js). Todas em miniatura e cada uma em tela cheia
+       (?ver=<tema>&cena=<n> nas contagens; ?anim=<revelacao|resultado|vitoria>&n=<n>[&cel=1] nas outras). As miniaturas
+       são a própria página em tela cheia, num iframe reduzido (?mini=1), para as medidas em vmin saírem como na TV ou no
+       celular. Cada animação repete. Som só na tela cheia, o mesmo da tela grande do jogo (arena-suspense.js); as
+       miniaturas ficam mudas. O cartão da pergunta usa o CSS da própria arena.html, lido dela (cssDoCartao). */
     :root { color-scheme: dark;
             --fundo: #000; --texto: #F4F4F2; --suave: #A0A4AB; --linha: #2A2D33; --cartao: #101114;
-            --acento: #FFD100; --sobre-cor: #000;
+            --acento: #FFD100; --certo: #3DDC84; --errado: #FF6B57; --sobre-cor: #000;
             --fonte: "Overpass", system-ui, sans-serif; --mono: "Overpass Mono", ui-monospace, monospace; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -35,15 +36,22 @@
     #galeria header { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: end; justify-content: space-between;
                       border-bottom: 1px solid var(--linha); padding-bottom: 1rem; }
     #galeria h1 { margin: .3rem 0 0; font-size: 1.7rem; }
-    #galeria header p { margin: .2rem 0 0; }
+    #galeria header p { margin: .2rem 0 0; max-width: 60rem; }
     .voltar { color: var(--suave); text-decoration: none; font-size: .9rem; }
     .voltar:hover { color: var(--texto); }
-    .aparelho { display: flex; gap: .4rem; }
+    .aparelho, .atalhos { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .atalhos { margin-top: .8rem; }
+    .atalhos button { padding: .35rem .8rem; font-size: .9rem; }
+    .grupo { margin-top: 2.4rem; padding-top: 1.2rem; border-top: 1px solid var(--linha); scroll-margin-top: 8px; }
+    #secoes > .grupo:first-child { border-top: 0; margin-top: 1.4rem; padding-top: 0; }
+    .grupo h2 { margin: 0; font-size: 1.35rem; }
+    .grupo p { margin: .3rem 0 0; max-width: 60rem; }
     section { margin-top: 1.6rem; }
-    section h2 { margin: 0 0 .7rem; display: flex; align-items: center; gap: .6rem; font-size: 1rem; }
+    section h3 { margin: 0 0 .7rem; display: flex; align-items: center; gap: .6rem; font-size: 1rem; }
     .badge { border-radius: 6px; padding: .15em .7em; font-weight: 800; }
     .grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(var(--min, 270px), 1fr)); }
     body.celular .grade { --min: 170px; }
+    body.celular .grade.tv { --min: 270px; }  /* as que só aparecem na tela grande */
     .card { display: block; text-decoration: none; background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px;
             overflow: hidden; transition: border-color .15s; }
     .card:hover, .card:focus-visible { border-color: var(--acento); outline: none; }
@@ -55,9 +63,13 @@
     .card .nome .badge { font-size: .75rem; white-space: nowrap; }
     .card .nome span:not(.badge) { color: var(--suave); font-weight: 400; font-size: .85rem; white-space: nowrap; }
 
-    /* Uma cena em tela cheia */
+    /* Uma animação em tela cheia */
     #palco { position: fixed; inset: 0; background: repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 8vmin),
                                                      repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 8vmin), #000; }
+    #rev { position: absolute; inset: 0; display: grid; place-items: center; padding: 4vmin 5vmin 13vmin; }
+    #rev #cartao { width: min(100%, 150vmin); }
+    body.mini #rev { padding-bottom: 4vmin; }
+    body:not(.mini) #festa.festa { bottom: 72px; }  /* a comemoração fica acima dos controles */
     #controles { position: fixed; z-index: 10; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: .4rem;
                  align-items: center; background: #101114e6; border: 1px solid var(--linha); border-radius: 14px; padding: .4rem;
                  max-width: calc(100vw - 16px); }
@@ -68,7 +80,7 @@
     #controles .ctl { background: var(--cartao); border: 1px solid var(--linha); border-radius: 10px; padding: .5rem .8rem;
                       cursor: pointer; white-space: nowrap; }
     body.mini #controles { display: none; }
-    body:has(#palco:not([hidden])) { overflow: hidden; }  /* a galeria fica por baixo da cena, sem rolar */
+    body:has(#palco:not([hidden])) { overflow: hidden; }  /* a galeria fica por baixo da animação, sem rolar */
   </style>
 </head>
 <body>
@@ -77,8 +89,10 @@
       <header>
         <div>
           <a class="voltar" href="index.html">← Mestre2</a>
-          <h1>Contagens da Arena</h1>
-          <p class="suave" id="resumo"></p>
+          <h1>Animações da Arena</h1>
+          <p class="suave">Todas as animações da partida, na ordem em que aparecem. Clique numa para vê-la em tela cheia,
+            com som. No jogo, o som toca só na tela grande, com "Sons e suspense" ligado.</p>
+          <div class="atalhos" id="atalhos"></div>
         </div>
         <div class="aparelho" role="group" aria-label="Aparelho">
           <button id="ver-tv" aria-pressed="true">Tela grande</button>
@@ -89,13 +103,14 @@
     </main>
   </div>
 
-  <div id="palco" hidden></div>
+  <div id="palco" hidden><div id="rev" hidden></div><div id="festa" hidden></div></div>
   <div id="caixa" hidden></div>
+  <div id="acertos" hidden></div>
   <nav id="controles" hidden>
-    <a class="ctl" id="todas" href="contagens.html" title="Todas as contagens (Esc)">← Todas</a>
-    <button class="ctl" id="anterior" title="Cena anterior (←)">‹</button>
+    <a class="ctl" id="todas" href="contagens.html" title="Todas as animações (Esc)">← Todas</a>
+    <button class="ctl" id="anterior" title="Animação anterior (←)">‹</button>
     <span class="rotulo" id="rotulo"></span>
-    <button class="ctl" id="seguinte" title="Cena seguinte (→)">›</button>
+    <button class="ctl" id="seguinte" title="Animação seguinte (→)">›</button>
     <button class="ctl" id="repetir" title="Recomeçar (espaço)">↻</button>
     <button class="ctl" id="som" title="Ligar ou desligar o som (S)">🔊</button>
   </nav>
@@ -106,6 +121,7 @@
   import * as S from "./arena-suspense.js";
 
   const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const NOMES = {
     "História": ["Pirâmide", "Coliseu", "Relógio de sol", "Muralha da China", "Religiões do mundo", "Aníbal nos Alpes",
                  "O cortejo de Tiradentes", "Independência", "Canudos", "Lampião"],
@@ -127,76 +143,203 @@
   };
   // Os temas na ordem da galeria; o sem tema (quando a próxima pergunta não é conhecida) por último.
   const TEMAS = [...Object.keys(CENAS).filter(t => t), ""];
-  const LISTA = TEMAS.flatMap(t => Array.from({ length: CENAS[t] }, (_, i) => ({ tema: t, cena: i })));
+  const CONTAGENS = TEMAS.flatMap(t => Array.from({ length: CENAS[t] }, (_, i) => ({ tipo: "contagem", tema: t, cena: i })));
   const nome = (t, i) => NOMES[t]?.[i] || `Cena ${i + 1}`;
   const titulo = t => t === "Qualquer" ? "★ Qualquer" : t || "Sem tema";
-  const url = (t, i, mini) => `contagens.html?ver=${encodeURIComponent(t)}&cena=${i}${mini ? "&mini=1" : ""}`;
   const ZERO = 3000;  // quanto o zero fica na tela antes de recomeçar (no jogo, 1,5 s, ZERO de arena-contagem.js, e até a próxima pergunta entrar)
+  const GRUPOS = { contagem: "Contagem", revelacao: "Revelação da resposta", resultado: "Quem acertou", vitoria: "Comemoração" };
+
+  // Jogadores, perguntas e finais de exemplo, para as animações que não são a contagem.
+  const JOGADORES = [
+    { nome: "Ana Lúcia", tema: "Geografia", avatar: "astronauta" }, { nome: "Bruno", tema: "Ciências", avatar: "pirata" },
+    { nome: "Carla", tema: "Esportes", avatar: "bruxa" }, { nome: "Davi", tema: "Cotidiano", avatar: "rei" },
+    { nome: "Elisa", tema: "História", avatar: "robo" }, { nome: "Fábio", tema: "Natureza", avatar: "t-fla" },
+  ];
+  const PERGUNTAS = [
+    { tema: "Ciências", subtema: "Astronomia", n: 12, enunciado: "Qual é o maior planeta do Sistema Solar?",
+      opcoes: ["Saturno", "Júpiter", "Netuno", "Urano"], certa: 1 },
+    { tema: "Geografia", subtema: "Países, capitais e cidades notáveis", n: 13, enunciado: "Qual é a capital da Austrália?",
+      opcoes: ["Sydney", "Melbourne", "Canberra", "Perth"], certa: 2 },
+    { tema: "História", subtema: "História do Brasil", n: 14, enunciado: "Em que ano o Brasil declarou a independência de Portugal?",
+      opcoes: ["1808", "1889", "1500", "1822"], certa: 3 },
+  ];
+  const FINAIS = [  // [jogador, posição] de quem chegou; [jogador, posição, casa] dos outros
+    { nome: "1º, 2º e 3º", col: [[0, 1], [1, 2], [2, 3]], resto: [[3, 4, 24], [4, 5, 21], [5, 6, 17]] },
+    { nome: "empate no 1º", col: [[0, 1], [1, 1], [2, 3]], resto: [[3, 4, 25], [4, 5, 19], [5, 6, 14]] },
+    { nome: "2 jogadores", col: [[0, 1]], resto: [[1, 2, 23]] },
+  ];
 
   const q = new URLSearchParams(location.search), mini = q.has("mini");
-  const lerUrl = () => { const u = new URLSearchParams(location.search); return u.has("ver") ? [u.get("ver"), +u.get("cena") || 0] : null; };
+  const lerUrl = () => {
+    const u = new URLSearchParams(location.search);
+    if (u.has("ver")) return { tipo: "contagem", tema: u.get("ver"), cena: +u.get("cena") || 0 };
+    if (GRUPOS[u.get("anim")] && u.get("anim") !== "contagem") return { tipo: u.get("anim"), n: +u.get("n") || 0, cel: u.has("cel") };
+    return null;
+  };
+  const urlDe = (it, emMini = false) => (it.tipo === "contagem"
+    ? `contagens.html?ver=${encodeURIComponent(it.tema)}&cena=${it.cena}`
+    : `contagens.html?anim=${it.tipo}&n=${it.n}${it.cel ? "&cel=1" : ""}`) + (emMini ? "&mini=1" : "");
+  const mesmo = (a, b) => a.tipo === b.tipo && (a.tipo === "contagem" ? a.tema === b.tema && a.cena === b.cena : a.n === b.n);
+
+  // As outras animações só são carregadas quando precisam (as miniaturas das contagens ficam leves): a de quem acertou,
+  // a comemoração (que traz o Firebase, pelas fichas) e o CSS do cartão da pergunta, lido da arena.html.
+  let RES = null, FES = null, COMUM = null;
+  const item0 = lerUrl();
+  if (!mini || (item0 && item0.tipo !== "contagem")) {
+    [RES, FES, COMUM] = await Promise.all([import("./arena-resultado.js"), import("./arena-vencedores.js"), import("./arena-comum.js")]);
+    await cssDoCartao();
+  }
+  const LISTA = [...CONTAGENS, { tipo: "revelacao", n: 0 },
+    ...(RES ? RES.NOMES_RESULTADOS.map((_, n) => ({ tipo: "resultado", n })) : []),
+    ...(FES ? FES.NOMES_FESTAS.map((_, n) => ({ tipo: "vitoria", n })) : [])];
+  const nomeDe = it => it.tipo === "contagem" ? nome(it.tema, it.cena) : it.tipo === "revelacao" ? "Votos e eliminação"
+    : it.tipo === "resultado" ? RES?.NOMES_RESULTADOS[it.n] || `Animação ${it.n + 1}` : FES?.NOMES_FESTAS[it.n] || `Animação ${it.n + 1}`;
+  const quantas = tipo => LISTA.filter(x => x.tipo === tipo).length;
+
+  // O CSS do cartão da pergunta e das fichas, tirado da folha da arena.html (só as regras do cartão, das alternativas,
+  // das bolinhas e das fichas, e as animações): a revelação aqui fica igual à do jogo, sem cópia para manter em dia.
+  async function cssDoCartao() {
+    try {
+      const html = await (await fetch("arena.html")).text();
+      const folha = new CSSStyleSheet();
+      folha.replaceSync(html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || "");
+      const QUER = /^(#cartao|#opcoes|#tema|#rodada-n|#enunciado|#status|\.etiqueta|\.linha|\.faisca|\.bola|\.ficha)\b/;
+      const serve = r => r instanceof CSSStyleRule ? r.selectorText.split(",").some(s => QUER.test(s.trim()))
+        : r instanceof CSSKeyframesRule || (r instanceof CSSMediaRule && [...r.cssRules].some(serve));
+      const nova = new CSSStyleSheet();
+      nova.replaceSync([...folha.cssRules].filter(serve).map(r => r.cssText).join("\n"));
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, nova];
+    } catch (e) { console.warn("CSS do cartão:", e); }
+  }
+
   if (mini) document.body.classList.add("mini");
   else galeria();
   const tocador = criarTocador();
-  if (lerUrl()) tocador.abrir(...lerUrl());
+  if (item0) tocador.abrir(item0);
   if (!mini) {
-    // A navegação do navegador (voltar e avançar) entre a galeria e as cenas, sem recarregar a página.
-    addEventListener("popstate", () => lerUrl() ? tocador.abrir(...lerUrl()) : tocador.fechar());
+    // A navegação do navegador (voltar e avançar) entre a galeria e as animações, sem recarregar a página.
+    addEventListener("popstate", () => lerUrl() ? tocador.abrir(lerUrl()) : tocador.fechar());
     // Os navegadores só tocam som depois de um toque ou tecla na página.
     addEventListener("pointerdown", () => S.prepararSom());
     addEventListener("keydown", () => S.prepararSom());
   }
 
-  // ---- Uma cena em tela cheia, repetindo, por cima da galeria.
+  // ---- Uma animação em tela cheia, repetindo, por cima da galeria.
   function criarTocador() {
     const contagem = criarContagem($("caixa"));
-    let tema = "", cena = 0, inicio = 0, timer = null, somSorteado = "";
+    const resultado = RES?.criarResultado($("acertos"));
+    const festa = FES?.criarFesta($("festa"));
+    let item = null, timer = null, inicio = 0, volta = 0, somSorteado = "", revFim = 0, vez = 0;
     let alvo = "", chave = 0;  // nas roletas: o tema em que esta volta para e a chave do giro, sorteados a cada volta
     const marcarSom = () => { $("som").textContent = S.somLigado() ? "🔊" : "🔇"; };
-    function rotulo() {
-      const proprio = S.somDaCena(`${tema}|${cena}`);
-      $("rotulo").innerHTML = `<b>${nome(tema, cena)}</b> <span class="suave">${titulo(tema)}` +
-        (CENAS[tema] > 1 ? `, ${cena + 1} de ${CENAS[tema]}` : "") + `</span>` +
-        (mini ? "" : `<small>${proprio ? `Som próprio: ${proprio}` : `Som sorteado: ${somSorteado}`}</small>`);
+    function rotulo(sub = "") {
+      let pos = "";
+      if (item.tipo === "contagem") pos = CENAS[item.tema] > 1 ? `, ${item.cena + 1} de ${CENAS[item.tema]}` : "";
+      else if (quantas(item.tipo) > 1) pos = `, ${item.n + 1} de ${quantas(item.tipo)}`;
+      if (item.tipo === "contagem" && !mini) {
+        const proprio = S.somDaCena(`${item.tema}|${item.cena}`);
+        sub = proprio ? `Som próprio: ${proprio}` : `Som sorteado: ${somSorteado}`;
+      }
+      const grupo = item.tipo === "contagem" ? titulo(item.tema) : GRUPOS[item.tipo] + (item.tipo === "resultado" && item.cel ? " no celular" : "");
+      $("rotulo").innerHTML = `<b>${esc(nomeDe(item))}</b> <span class="suave">${esc(grupo + pos)}</span>` +
+        (sub && !mini ? `<small>${esc(sub)}</small>` : "");
     }
-    function recomecar(aMao = false) {
+    function limpar(aMao) {
       if (aMao) S.pararContagem();  // na volta natural, o gol termina de soar
       contagem.esconder();
-      inicio = performance.now();
-      somSorteado = S.novaContagem();  // o som das cenas sem som próprio, sorteado a cada volta, como no jogo
-      const temas = Object.keys(CORES);
-      alvo = temas[Math.floor(Math.random() * temas.length)]; chave = Math.floor(Math.random() * 1e9);
-      rotulo();
-      passo();
+      resultado?.esconder(); S.pararResultado();
+      festa?.esconder();
+      vez++; revFim = 0;
+      $("rev").hidden = true; $("rev").innerHTML = "";
+    }
+    function recomecar(aMao = false) {
+      limpar(aMao);
+      inicio = performance.now(); volta++;
+      if (item.tipo === "contagem") {
+        somSorteado = S.novaContagem();  // o som das cenas sem som próprio, sorteado a cada volta, como no jogo
+        const temas = Object.keys(CORES);
+        alvo = temas[Math.floor(Math.random() * temas.length)]; chave = Math.floor(Math.random() * 1e9);
+        rotulo();
+        passo();
+      } else if (item.tipo === "resultado") {
+        const lista = quemAcertou(item.cel), a = lista.filter(j => j.acertou).length;
+        const cena = resultado.mostrar(volta, item.n, lista, item.cel, a === lista.length);
+        if (!mini) S.somResultado(item.n, cena);
+        rotulo(item.cel ? (a ? "Acertou" : "Errou") : `${a} de ${lista.length} acertaram`);
+      } else if (item.tipo === "vitoria") {
+        const f = FINAIS[(volta - 1) % FINAIS.length];
+        festa.mostrar(volta, item.n, { colocados: f.col.map(([i, pos]) => ({ j: JOGADORES[i], pos })),
+          resto: f.resto.map(([i, pos, casa]) => ({ j: JOGADORES[i], pos, casa })), duracao: "Partida de 23 min 40 s, em 41 perguntas." });
+        rotulo(`Final de exemplo: ${f.nome}. Sem som`);
+      } else {
+        revelar(vez);
+        rotulo("Som: um de 11 pacotes, sorteado a cada revelação");
+      }
+    }
+    // Os jogadores da animação de quem acertou, sorteados a cada volta; no celular, só um, que acerta numa volta e erra na outra.
+    function quemAcertou(cel) {
+      const js = cel ? [JOGADORES[volta % JOGADORES.length]] : JOGADORES;
+      const lista = js.map(j => {
+        const acertou = cel ? volta % 2 === 1 : Math.random() < .6;
+        return { nome: j.nome, avatar: j.avatar, cor: CORES[j.tema], acertou, parado: false, semResposta: !acertou && Math.random() < .25,
+                 casas: acertou ? (Math.random() < .3 ? 2 : 1) : (Math.random() < .15 ? -1 : 0) };
+      });
+      if (!cel && lista.every(j => j.acertou)) Object.assign(lista[0], { parado: true, casas: 0 });
+      return lista;
+    }
+    // A revelação: o cartão como na tela grande, os votos sorteados (a certa é a mais provável) e a animação do jogo.
+    async function revelar(meu) {
+      const p = PERGUNTAS[(volta - 1) % PERGUNTAS.length], [c, ct] = CORES[p.tema];
+      const rev = $("rev");
+      rev.innerHTML = `<div id="cartao" style="--c:${c};--ct:${ct}"><div class="linha"><span id="tema" class="etiqueta">${esc(p.tema)} › ${esc(p.subtema)}</span>
+        <span id="rodada-n" class="suave">Pergunta ${p.n}</span></div><p id="enunciado">${esc(p.enunciado)}</p>
+        <ol id="opcoes">${p.opcoes.map((t, i) => `<li><span class="letra">${"ABCD"[i]}</span><span class="texto">${esc(t)}</span></li>`).join("")}</ol>
+        <p id="status" class="suave">E a resposta certa é…</p></div>`;
+      rev.hidden = false;
+      const escolhas = JOGADORES.map(j => ({ j, i: Math.random() < .5 ? p.certa : Math.floor(Math.random() * 4) }));
+      await S.animar({ cartao: $("cartao"), opcoes: $("opcoes"), certa: p.certa,
+        votos: i => escolhas.filter(x => x.i === i).map(x => COMUM.ficha(x.j).querySelector(".bola")),
+        valendo: () => vez === meu }).catch(() => {});
+      if (vez !== meu) return;
+      $("opcoes").classList.add("revelada");
+      $("status").textContent = `${escolhas.filter(x => x.i === p.certa).length} de ${escolhas.length} acertaram`;
+      revFim = performance.now();
     }
     function passo() {
-      const ms = SEGUNDOS * 1000 - (performance.now() - inicio);
-      if (ms < -ZERO) return recomecar();
-      const s = tema === "Qualquer" ? contagem.mostrar(alvo, Math.max(0, ms), SEGUNDOS, chave, cena, true)
-        : contagem.mostrar(tema, Math.max(0, ms), SEGUNDOS, 0, cena);
-      if (s !== null && !mini) S.somContagem(s, contagem.cena, contagem.roleta);
+      const ms = performance.now() - inicio;
+      if (item.tipo === "contagem") {
+        const falta = SEGUNDOS * 1000 - ms;
+        if (falta < -ZERO) return recomecar();
+        const s = item.tema === "Qualquer" ? contagem.mostrar(alvo, Math.max(0, falta), SEGUNDOS, chave, item.cena, true)
+          : contagem.mostrar(item.tema, Math.max(0, falta), SEGUNDOS, 0, item.cena);
+        if (s !== null && !mini) S.somContagem(s, contagem.cena, contagem.roleta);
+      } else if (item.tipo === "resultado") { if (ms > (RES.DURACAO + 1.4) * 1000) recomecar(); }
+      else if (item.tipo === "vitoria") { if (ms > (item.n === 1 ? 14000 : 11000)) recomecar(); }
+      else if (revFim && performance.now() - revFim > 2500) recomecar();
     }
-    function abrir(t, c) {
-      tema = t in CENAS ? t : "";
-      cena = Math.max(0, Math.min(CENAS[tema] - 1, c));
+    function abrir(it) {
+      if (it.tipo === "contagem") {
+        const tema = it.tema in CENAS ? it.tema : "";
+        item = { tipo: "contagem", tema, cena: Math.max(0, Math.min(CENAS[tema] - 1, it.cena)) };
+      } else item = { tipo: it.tipo, n: Math.max(0, Math.min(quantas(it.tipo) - 1, it.n)), cel: it.tipo === "resultado" && it.cel };
       $("palco").hidden = false;
       $("controles").hidden = false;
-      document.title = `${titulo(tema)} · ${nome(tema, cena)} · Contagens da Arena`;
+      document.title = `${item.tipo === "contagem" ? titulo(item.tema) : GRUPOS[item.tipo]} · ${nomeDe(item)} · Animações da Arena`;
       clearInterval(timer);
       timer = setInterval(passo, 50);
       recomecar(true);
     }
     function fechar() {
       clearInterval(timer);
-      S.pararContagem();
-      contagem.esconder();
+      limpar(true);
       $("palco").hidden = $("controles").hidden = true;
-      document.title = "Mestre2 · Contagens da Arena";
+      document.title = "Mestre2 · Animações da Arena";
     }
     const ir = d => {
-      const k = LISTA.findIndex(x => x.tema === tema && x.cena === cena), x = LISTA[(k + d + LISTA.length) % LISTA.length];
-      history.replaceState(null, "", url(x.tema, x.cena));
-      abrir(x.tema, x.cena);
+      const k = LISTA.findIndex(x => mesmo(x, item)), x = { ...LISTA[(k + d + LISTA.length) % LISTA.length] };
+      if (x.tipo === "resultado") x.cel = item.cel;  // segue no mesmo aparelho
+      history.replaceState(null, "", urlDe(x));
+      abrir(x);
     };
     const todas = () => { history.pushState(null, "", "contagens.html"); fechar(); };
     $("anterior").onclick = () => ir(-1);
@@ -216,51 +359,71 @@
     return { abrir, fechar };
   }
 
-  // ---- A galeria: todas as cenas em miniatura, por tema.
+  // ---- A galeria: todas as animações em miniatura, na ordem da partida.
   function galeria() {
     $("galeria").hidden = false;
-    $("resumo").textContent = `As ${LISTA.length} animações da contagem da próxima pergunta, por tema. ` +
-      `Em Geografia, História, Ciências, Esportes e Entretenimento, o jogo sorteia uma das cenas. Quando a próxima posição da ` +
-      `sequência é ★ Qualquer, entra uma das roletas, que para no tema da pergunta. Clique numa para vê-la em tela cheia, com som ` +
-      `(as de Esportes, as roletas e as novas de Geografia, Ciências e Entretenimento têm som próprio; as outras, um dos dez sons de ` +
-      `contagem, sorteado). No jogo, o som toca só na ` +
-      `tela grande, com "Sons e suspense" ligado.`;
     const TAMANHO = { tv: [1280, 720], celular: [390, 780] };
     let aparelho = (q.get("aparelho") || localStorage.getItem("contagens-aparelho")) === "celular" ? "celular" : "tv";
     const medir = new ResizeObserver(itens => itens.forEach(({ target: t }) => {
-      const [w, h] = TAMANHO[aparelho];
-      const k = t.clientWidth / w;
+      const k = t.clientWidth / +t.dataset.w;
       t.style.setProperty("--k", k);
-      t.style.height = `${h * k}px`;
+      t.style.height = `${+t.dataset.h * k}px`;
     }));
+    const GRUPOS_TEXTO = [
+      ["contagem", "Contagem da próxima pergunta", `${CONTAGENS.length} cenas, por tema, na tela grande e nos celulares. Em ` +
+        `Geografia, História, Ciências, Esportes e Entretenimento, o jogo sorteia uma das cenas. Quando a próxima posição da ` +
+        `sequência é ★ Qualquer, entra uma das roletas, que para no tema da pergunta. As de Esportes, as roletas e as novas de ` +
+        `Geografia, Ciências, Entretenimento, Cotidiano e Natureza têm som próprio; as outras, um dos dez sons de contagem, sorteado.`],
+      ["revelacao", "Revelação da resposta", `Com "Sons e suspense" ligado, a tela grande segura a resposta: as alternativas ` +
+        `pulsam, os votos caem em cada uma, as erradas saem da menos para a mais votada e a certa acende. O som é um de 11 ` +
+        `pacotes, sorteado a cada revelação. Só na tela grande; o celular acompanha, pulsando no mesmo ritmo.`],
+      ["resultado", "Quem acertou", `Logo depois da resposta, uma de ${quantas("resultado")}, sorteada pela rodada (a mesma em todos os ` +
+        `aparelhos): na tela grande, todos os jogadores, com quanto cada um anda; no celular, só o próprio. Troque o aparelho no alto ` +
+        `para ver a do celular.`],
+      ["vitoria", "Comemoração dos vencedores", `No fim da partida, só na tela grande: uma das ${quantas("vitoria")}, sorteada pela ` +
+        `partida. Aqui cada volta mostra um final de exemplo diferente (1º, 2º e 3º; empate no 1º; 2 jogadores).`],
+    ];
+    $("atalhos").innerHTML = GRUPOS_TEXTO.map(([id, h2]) => `<button data-ir="${id}">${h2}</button>`).join("");
+    $("atalhos").querySelectorAll("button").forEach(b => b.onclick = () => $("g-" + b.dataset.ir)?.scrollIntoView({ behavior: "smooth" }));
     function desenhar() {
       medir.disconnect();
       document.body.classList.toggle("celular", aparelho === "celular");
       $("ver-tv").setAttribute("aria-pressed", aparelho === "tv");
       $("ver-celular").setAttribute("aria-pressed", aparelho === "celular");
-      const [w, h] = TAMANHO[aparelho];
       const badge = t => { const [fundo, texto] = CORES[t] || ["#2A2D33", "#F4F4F2"];
         return `<span class="badge" style="background:${fundo};color:${texto}">${titulo(t)}</span>`; };
-      const card = (t, i, rotulo) => `<a class="card" href="${url(t, i)}">
-        <div class="tela"><iframe src="${url(t, i, true)}" width="${w}" height="${h}" loading="lazy" tabindex="-1"
-          title="${titulo(t)}: ${nome(t, i)}"></iframe></div><div class="nome">${rotulo}</div></a>`;
-      // Os temas de várias cenas (Geografia, História, Ciências, Esportes e Entretenimento) têm seção própria; os de uma cena só ficam juntos.
+      // As contagens e quem acertou têm versão de celular; a revelação e a comemoração são só da tela grande.
+      const card = (it, rotulo) => {
+        const [w, h] = it.tipo === "contagem" || it.tipo === "resultado" ? TAMANHO[aparelho] : TAMANHO.tv;
+        return `<a class="card" href="${urlDe(it)}"><div class="tela" data-w="${w}" data-h="${h}"><iframe src="${urlDe(it, true)}"
+          width="${w}" height="${h}" loading="lazy" tabindex="-1" title="${esc(nomeDe(it))}"></iframe></div><div class="nome">${rotulo}</div></a>`;
+      };
+      const cabeca = ([id, h2, texto]) => `<div class="grupo" id="g-${id}"><h2>${h2}</h2><p class="suave">${texto}</p></div>`;
       const varias = TEMAS.filter(t => CENAS[t] > 1), uma = TEMAS.filter(t => CENAS[t] === 1);
-      $("secoes").innerHTML = varias.map(t => `<section><h2>${badge(t)}<span class="suave">${t === "Qualquer"
+      const outros = tipo => LISTA.filter(x => x.tipo === tipo).map(x => ({ ...x, cel: tipo === "resultado" && aparelho === "celular" }));
+      const n = quantas;
+      $("secoes").innerHTML = cabeca(GRUPOS_TEXTO[0]) +
+        // Os temas de várias cenas têm seção própria; os de uma cena só ficam juntos.
+        varias.map(t => `<section><h3>${badge(t)}<span class="suave">${t === "Qualquer"
           ? `${CENAS[t]} roletas, uma sorteada quando a próxima posição da sequência é ★ Qualquer; param no tema da pergunta`
-          : `${CENAS[t]} cenas, uma sorteada a cada contagem, sem olhar o subtema`}</span></h2><div class="grade">${Array.from({ length: CENAS[t] }, (_, i) =>
-          card(t, i, `${nome(t, i)}<span>${i + 1} de ${CENAS[t]}</span>`)).join("")}</div></section>`).join("") +
-        `<section><h2>Os outros temas <span class="suave">uma cena cada; o número gigante é para quando o tema da próxima
-          pergunta não é conhecido</span></h2><div class="grade">${uma.map(t =>
-          card(t, 0, `${nome(t, 0)}${badge(t)}`)).join("")}</div></section>`;
+          : `${CENAS[t]} cenas, uma sorteada a cada contagem, sem olhar o subtema`}</span></h3><div class="grade">${Array.from({ length: CENAS[t] }, (_, i) =>
+          card({ tipo: "contagem", tema: t, cena: i }, `${nome(t, i)}<span>${i + 1} de ${CENAS[t]}</span>`)).join("")}</div></section>`).join("") +
+        `<section><h3>Os outros temas <span class="suave">uma cena cada; o número gigante é para quando o tema da próxima
+          pergunta não é conhecido</span></h3><div class="grade">${uma.map(t =>
+          card({ tipo: "contagem", tema: t, cena: 0 }, `${nome(t, 0)}${badge(t)}`)).join("")}</div></section>` +
+        cabeca(GRUPOS_TEXTO[1]) + `<section><div class="grade tv">${outros("revelacao").map(x => card(x, nomeDe(x))).join("")}</div></section>` +
+        cabeca(GRUPOS_TEXTO[2]) + `<section><div class="grade">${outros("resultado").map(x =>
+          card(x, `${nomeDe(x)}<span>${x.n + 1} de ${n("resultado")}</span>`)).join("")}</div></section>` +
+        cabeca(GRUPOS_TEXTO[3]) + `<section><div class="grade tv">${outros("vitoria").map(x =>
+          card(x, `${nomeDe(x)}<span>${x.n + 1} de ${n("vitoria")}</span>`)).join("")}</div></section>`;
       document.querySelectorAll(".tela").forEach(t => medir.observe(t));
-      // Abre a cena por cima da galeria, sem sair da página: o clique vale como o toque que libera o som.
+      // Abre a animação por cima da galeria, sem sair da página: o clique vale como o toque que libera o som.
       document.querySelectorAll(".card").forEach(a => a.onclick = e => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;  // nova aba: segue o link
         e.preventDefault();
         S.prepararSom();
         history.pushState(null, "", a.getAttribute("href"));
-        tocador.abrir(...lerUrl());
+        tocador.abrir(lerUrl());
       });
     }
     $("ver-tv").onclick = () => { aparelho = "tv"; localStorage.setItem("contagens-aparelho", aparelho); desenhar(); };

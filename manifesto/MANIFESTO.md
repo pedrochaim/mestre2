@@ -1,6 +1,6 @@
 # Manifesto de Perguntas — Mestre2
 
-> **Versão preliminar 1.01 — 2026-12-01**
+> **Versão preliminar 1.02 — 2026-12-01**
 >
 > Este documento define **o que é uma boa pergunta** no Mestre2 e **como o banco de perguntas é organizado e produzido**. Vale para qualquer pessoa ou modelo que crie, revise ou processe perguntas.
 >
@@ -743,7 +743,7 @@ Desde 2026-11-26, a **Arena** é o modo principal e fica em destaque; os outros 
 
 - A marca: o **tabuleiro da Arena** (a trilha do Linear, com os temas na ordem das cores) e sete avatares da Arena em várias casas, um deles no Início, como numa partida em andamento, na largura da página. Até 2026-11-26, era a espiral do tabuleiro do Master, sem peões.
 - O lema: *Quiz de conhecimentos gerais para jogar em grupo* (até 2026-11-26, terminava em "com as perguntas lidas em voz alta", o que não vale para a Arena).
-- Um cartão com **Nova partida · Arena**, o botão principal, que abre `arena.html`. Acima dele, uma frase explica o modo e diz que a partida se cria no aparelho da tela grande, e que os jogadores entram pelo QR code dela ou pelo código; abaixo, os links **Minhas estatísticas** (`estatisticas.html`, desde 2026-11-27; veja Modo Arena), **Ranking** (`ranking.html`, desde 2026-12-01) e **Ver as animações de contagem** (`contagens.html`).
+- Um cartão com **Nova partida · Arena**, o botão principal, que abre `arena.html`. Acima dele, uma frase explica o modo e diz que a partida se cria no aparelho da tela grande, e que os jogadores entram pelo QR code dela ou pelo código; abaixo, os links **Minhas estatísticas** (`estatisticas.html`, desde 2026-11-27; veja Modo Arena), **Ranking** (`ranking.html`, desde 2026-12-01) e **Ver as animações da Arena** (`contagens.html`; até 2026-12-01, só as contagens). A página mostra cada animação da Arena em separado, na ordem da partida: as contagens da próxima pergunta, a revelação da resposta, as quatro de quem acertou (na tela grande ou no celular) e as duas comemorações dos vencedores; cada uma abre em tela cheia, com som, e as setas passam por todas.
 - O campo do **código da partida**, com **Entrar**: o código de uma partida da Arena leva ao `jogar.html`; o dos outros modos abre a partida no próprio `index.html`.
 - Quatro atalhos: **Outros modos**, **Informações**, **QR code** e **Sons**.
 - **Outros modos** abre um cartão com dois grupos. **Master e Linear**: a escolha das perguntas da partida, **Completo** ou **Múltipla escolha**, que vale para os dois, e os botões **Nova partida · Master** e **Nova partida · Linear (protótipo)**, cada um com uma frase sobre o modo. **Modos temáticos**: **Nova partida · Pokémon**, com quantas perguntas de pokémon há.
@@ -1170,6 +1170,7 @@ Com a Arena como modo principal (§16), o jogo original passou a ter só múltip
 | 0.31 | 2026-10-01 | Programação até 10 000 perguntas, 25% com figura: metas por tema e subtema, etapa de figuras do pipeline, saturação por âncora no banco inteiro e plano de sessões (§17) |
 | 0.32 | 2026-10-01 | Diretrizes das perguntas com figura (§6): catálogos que atravessam subtemas, famílias de pergunta, três níveis de profundidade, entidades em camadas curadas, regras de variedade, imagens que pedem observação e distratores visualmente parecidos; a escolha de entidades deixa de usar a popularidade (§17) |
 | 0.33 | 2026-10-01 | Quatro subtemas acrescentados (Geografia do Brasil, História da África, Biologia e Genética, Meio Ambiente e Energia), com escopo definido; regra de que a lista só cresce por acréscimo; metas da §17 recalculadas (§3, §17) |
+| 1.02 | 2026-12-01 | App: a página das contagens vira **Animações da Arena**, com todas as animações da Arena em separado: contagens, revelação, quem acertou e comemoração dos vencedores (§16) |
 | 1.01 | 2026-12-01 | Arena: comemoração dos vencedores no fim da partida, na tela grande, sorteada pela partida entre o pódio e os fogos; tocar volta ao fim de antes, que ganha o botão de repetir (§16) |
 | 1.00 | 2026-12-01 | Arena: a partida acaba quando chega o 3º colocado (com 3 jogadores, o 2º; com 2, o 1º); quem chega sai da corrida e espera, e o fim mostra a classificação; `chegada` na partida e nas regras do Firestore; 2º e 3º lugares nas estatísticas (§16) |
 | 0.99 | 2026-12-01 | Arena: ranking geral só das contas Google, com o último nick; totais públicos em `ranking/{uid}`, somados pelo celular e conferidos pelas regras com marcas em `perfis/{uid}/ranking`; página **Ranking** (`ranking.html`), com pódio e tabela completa, e a posição nas estatísticas (§16) |
