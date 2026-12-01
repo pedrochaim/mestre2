@@ -112,6 +112,7 @@
     .conta .conta-texto { flex: 1 1 100%; margin: 0; font-size: .92rem; }
     .conta button.google { background: var(--texto); border-color: var(--texto); color: #000; font-weight: 700; }
     .conta .conta-link { margin-left: auto; font-size: .92rem; }
+    .conta .conta-link + .conta-link { margin-left: 0; }
     .conta .erro, .conta .suave { flex: 1 1 100%; margin: 0; font-size: .85rem; }
   </style>
 </head>
@@ -199,7 +200,8 @@
   import { PERSONAGENS, TIMES_DE_FUTEBOL, PERSONALIZADOS, personalizadosProntos, desenhoAvatar, avatarValido } from "./arena-avatares.js";
   import { db, entrarAnonimo, OPCOES, CORES, corDe, $, el, esc, umDe, ficha, restante, agora, acertarRelogio, manterAcesa }
     from "./arena-comum.js";
-  import { conta, montarConta, lerPerfil, gravarPerfil, registrarRespostas } from "./arena-conta.js";
+  import { conta, aoMudarConta, montarConta, lerPerfil, gravarPerfil, registrarRespostas } from "./arena-conta.js";
+  import { sincronizarRanking, somarAoRanking, somarVitoriaAoRanking } from "./arena-ranking.js";
 
   let uid = null;
   let codigo = null;
@@ -209,6 +211,7 @@
   let desligar = [];
   let desligarMinha = null, nMinha = null;
   let nVisto;                 // última rodada vista, para acertar o relógio e vibrar só nas que começam ao vivo
+  let vitoriaSomada = null;   // a partida cuja vitória já foi mandada ao ranking (arena-ranking.js)
   const nomes = new Map();    // id → nome, para mostrar quem venceu
   // Suspense (experimental, arena-suspense.js): a revelação vista ao vivo espera a animação da tela grande, no mesmo
   // ritmo; a casa do jogador também só muda depois.
@@ -327,7 +330,9 @@
       const ref = doc(db, "partidas", c, "jogadores", uid);
       if ((await getDoc(ref)).exists()) await updateDoc(ref, { nome, tema: cor, avatar });
       else await setDoc(ref, { nome, tema: cor, avatar, pontos: 0, criado_em: serverTimestamp() });
-      gravarPerfil(uid, { nome, avatar, tema: cor });
+      // O perfil guarda o nick da última partida; com a conta Google, ele vai também para o ranking (arena-ranking.js).
+      const quem = uid;
+      gravarPerfil(quem, { nome, avatar, tema: cor }).then(() => sincronizarRanking(quem, { vitorias: false }));
       jogar(c);
     } catch (e) {
       $("erro-entrada").textContent = "Erro: " + e.message;
@@ -355,7 +360,9 @@
       desenhar();
     }));
     // Estatísticas (arena-conta.js): cada resposta numa rodada revelada vira um registro do jogador.
-    desligar.push(registrarRespostas(c, uid));
+    // Com a conta Google, cada registro também soma ao ranking geral (arena-ranking.js).
+    const quem = uid;
+    desligar.push(registrarRespostas(c, quem, r => somarAoRanking(quem, r)));
   }
 
   // Um retrato novo da partida, do ouvinte do Firestore ou lido direto do servidor (quando o ouvinte atrasa).
@@ -396,8 +403,15 @@
   // ligado). A animação é sorteada pela rodada, a mesma da tela grande; aqui, sem som.
   const telaResultado = criarResultado($("acertos"));
   let resultadoDe = null;
+
+  // Chegada (2026-12-01): a partida só acaba quando chegam 3 jogadores (2 com 3 jogadores; 1 com 2). Quem chega sai da
+  // corrida e espera o fim. "chegada" na partida: {id: n}, a rodada da chegada; a colocação é 1 + quantos chegaram antes
+  // (quem chega na mesma rodada empata).
+  const minhaChegada = () => partida.chegada?.[uid];
+  const chegueiAntes = n => typeof minhaChegada() === "number" && minhaChegada() < n;
+  const minhaColocacao = () => 1 + Object.values(partida.chegada || {}).filter(n => n < minhaChegada()).length;
   function iniciarResultado(r) {
-    if (!codigo || !eu || resultadoDe === r.n) return;
+    if (!codigo || !eu || resultadoDe === r.n || chegueiAntes(r.n)) return;
     resultadoDe = r.n;
     const acertou = minha?.opcao === r.certa;
     telaResultado.mostrar(r.n, escolherResultado((partida.semente || 0) * 31 + r.n),
@@ -507,8 +521,12 @@
       $("resultado").hidden = true;
       $("espera").hidden = false;
       const venci = (partida.vencedores || []).includes(uid);
-      $("espera").innerHTML = (venci ? "🏆 Você venceu!" : "Fim de partida. Veja quem venceu na tela grande.")
-        + `<br><a href="estatisticas.html" style="font-size:1rem">Ver minhas estatísticas</a>`;
+      if (venci && vitoriaSomada !== codigo) { vitoriaSomada = codigo; somarVitoriaAoRanking(uid, codigo); }
+      $("espera").innerHTML = (venci ? "🏆 Você venceu!"
+          : typeof minhaChegada() === "number" ? `🏁 Fim de partida. Você chegou em ${minhaColocacao()}º lugar.`
+          : "Fim de partida. Veja a classificação na tela grande.")
+        + `<br><a href="estatisticas.html" style="font-size:1rem">Ver minhas estatísticas</a>`
+        + ` · <a href="ranking.html" style="font-size:1rem">Ranking</a>`;
       return;
     }
     if (!r) {
@@ -516,6 +534,16 @@
       $("resultado").hidden = true;
       $("espera").hidden = false;
       $("espera").textContent = "Você está na partida. Aguarde a primeira pergunta.";
+      return;
+    }
+    // Chegou numa rodada anterior: espera o fim da partida, sem responder.
+    if (chegueiAntes(r.n) || (typeof minhaChegada() === "number" && r.fase !== "revelada")) {
+      $("pergunta").hidden = true;
+      $("resultado").hidden = true;
+      $("dobro").hidden = true;
+      $("espera").hidden = false;
+      $("espera").innerHTML = `🏁 Você chegou em ${minhaColocacao()}º lugar!`
+        + `<br><span style="font-size:1rem">Agora é esperar os outros: a partida acaba quando chegar o 3º colocado (com 3 jogadores, o 2º).</span>`;
       return;
     }
 
@@ -573,6 +601,7 @@
             : "<strong>Acertou!</strong> Seu peão anda uma casa.") : `<strong>Errou.</strong> A certa era ${OPCOES[r.certa] ?? "?"}.`)
         : `<strong>Sem resposta.</strong> A certa era ${OPCOES[r.certa] ?? "?"}.`;
       if ((r.recuo || []).includes(uid)) $("resultado").innerHTML += "<br>★ Alguém acertou numa casa especial atrás de você: você volta uma casa.";
+      if (minhaChegada() === r.n) $("resultado").innerHTML += `<br>🏁 <strong>Você chegou em ${minhaColocacao()}º lugar!</strong>`;
     }
     desenharTempo();
   }
@@ -651,6 +680,12 @@
     }
     // Conta Google (arena-conta.js). Se a conta do aparelho muda (entrou numa conta Google já usada em outro aparelho,
     // ou saiu dela), o id do jogador muda junto.
+    // Ranking (arena-ranking.js): com a conta Google, ao abrir a página ou ao ligar a conta, põe em dia o que faltar
+    // (também o que o aparelho jogou antes de ligar a conta).
+    const sincronizados = new Set();
+    aoMudarConta(c => {
+      if (c.google && !sincronizados.has(c.uid)) { sincronizados.add(c.uid); sincronizarRanking(c.uid, { vitorias: false }); }
+    });
     montarConta($("conta"), { aoTrocar: c => {
       uid = c.uid;
       if (codigo) sair("A conta deste aparelho mudou. Entre de novo na partida.");

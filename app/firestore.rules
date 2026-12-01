@@ -49,7 +49,7 @@ service cloud.firestore {
       // da rodada), pergunta (o id), tema, subtema, enunciado, opcoes (as 4 alternativas, na ordem da tela), figura,
       // prazo, inicio (hora do servidor), fase ("respondendo", "encerrada" ou "revelada") e, revelada, certa (o índice
       // da alternativa certa), dobro (os ids de quem acertou sozinho ou na casa do tema da pergunta e andou duas), recuo (os de
-      // quem voltou uma casa porque alguém acertou numa casa ★ atrás) e todos (quando todos acertaram, os ids do primeiro colocado, ou dos primeiros, que não andaram; true nas rodadas da primeira versão da regra, quando ninguém andava). "vencedores": os ids de quem chegou ao fim na mesma rodada. "experimental": o suspense antes
+      // quem voltou uma casa porque alguém acertou numa casa ★ atrás) e todos (quando todos acertaram, os ids do primeiro colocado, ou dos primeiros, que não andaram; true nas rodadas da primeira versão da regra, quando ninguém andava). "vencedores": os ids dos 1ºs colocados, gravados com "fim". "chegada" (2026-12-01): {uid: n}, a rodada em que cada um chegou à Chegada; a partida acaba quando chegam 3 (2 com 3 jogadores, 1 com 2). "experimental": o suspense antes
       // da resposta está ligado (2026-11-23, em teste). "capataz": o uid do jogador que a tela grande deixou comandar a
       // próxima pergunta e o modo automático; "automatico": o estado do modo automático, para o capataz ver.
       // "proxima" (2026-11-24): a contagem do modo automático para a próxima pergunta, {n (a rodada), em (ms, hora do
@@ -57,7 +57,9 @@ service cloud.firestore {
       allow update: if resource.data.get('modo', 'master') == 'arena'
                     && request.auth != null && request.auth.uid == resource.data.anfitriao
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rodada', 'prazo', 'inicio', 'fim', 'duracao', 'vencedores', 'experimental',
-                                                                                  'capataz', 'automatico', 'proxima'])
+                                                                                  'capataz', 'automatico', 'proxima', 'chegada'])
+                    && (!('chegada' in request.resource.data)
+                        || (request.resource.data.chegada is map && request.resource.data.chegada.size() <= 30))
                     && (!('proxima' in request.resource.data) || request.resource.data.proxima == null
                         || (request.resource.data.proxima is map && request.resource.data.proxima.keys().hasOnly(['n', 'em', 'tema'])
                             && request.resource.data.proxima.n is int && request.resource.data.proxima.em is int
@@ -232,6 +234,88 @@ service cloud.firestore {
                       && registroConfere(request.resource.data, uid)
                       && request.resource.data.em == request.time;
       }
+      // Ranking (2026-11-30): as marcas do que já foi somado em ranking/{uid}. O id é "codigo_n" (uma resposta), "codigo"
+      // (uma partida) ou "codigo_vitoria". Só se criam, nunca mudam nem saem: é o que impede somar a mesma coisa duas vezes.
+      match /ranking/{id} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if comGoogle(uid)
+                      && id.matches('^[A-Z]{4}(_[0-9]+|_vitoria)?$')
+                      && request.resource.data.keys().hasOnly(['em'])
+                      && request.resource.data.em == request.time;
+      }
+    }
+
+    // Ranking geral da Arena (2026-11-30): um documento público por conta Google, com o último nick ("nome"), o avatar e
+    // a cor ("tema") usados numa partida, e os totais: "respondidas", "acertos", "ms" (a soma dos tempos de resposta),
+    // "temas" ({tema: {n, a}}), "partidas" e "vitorias". Só entra quem tem a conta Google ligada. Os totais só sobem no
+    // mesmo lote que cria uma marca nova em perfis/{uid}/ranking: uma resposta (o registro "ultima", conferido com
+    // perfis/{uid}/respostas, que as regras já conferem com a partida), a primeira resposta de uma partida, ou uma vitória
+    // ("ultima_vitoria", o código), que só vale numa partida da Arena terminada, com o jogador entre os vencedores e pelo
+    // menos 2 jogadores na última rodada revelada (a partida pode acabar com uma pergunta aberta, desde 2026-12-01: alguém
+    // saiu, ou a tela levou um peão à Chegada).
+    match /ranking/{uid} {
+      allow read: if true;
+      allow create: if comGoogle(uid)
+                    && request.resource.data.keys().hasOnly(['nome', 'avatar', 'tema', 'respondidas', 'acertos', 'ms', 'temas',
+                                                             'partidas', 'vitorias', 'atualizado_em'])
+                    && request.resource.data.keys().hasAll(['nome', 'respondidas', 'acertos', 'ms', 'temas', 'partidas',
+                                                            'vitorias', 'atualizado_em'])
+                    && nomeValido(request.resource.data) && avatarValido(request.resource.data)
+                    && temaValido(request.resource.data)
+                    && request.resource.data.respondidas == 0 && request.resource.data.acertos == 0
+                    && request.resource.data.ms == 0 && request.resource.data.partidas == 0
+                    && request.resource.data.vitorias == 0
+                    && request.resource.data.temas is map && request.resource.data.temas.size() == 0
+                    && request.resource.data.atualizado_em == request.time;
+      allow update: if comGoogle(uid) && request.resource.data.atualizado_em == request.time
+                    && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'avatar', 'tema', 'atualizado_em'])
+                         && nomeValido(request.resource.data) && avatarValido(request.resource.data)
+                         && temaValido(request.resource.data))
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respondidas', 'acertos', 'ms', 'temas',
+                                                                                         'partidas', 'ultima', 'atualizado_em'])
+                            && request.resource.data.ultima is string
+                            && request.resource.data.ultima.matches('^[A-Z]{4}_[0-9]+$')
+                            && contaResposta(uid, resource.data, request.resource.data))
+                        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vitorias', 'ultima_vitoria', 'atualizado_em'])
+                            && request.resource.data.ultima_vitoria is string
+                            && request.resource.data.ultima_vitoria.matches('^[A-Z]{4}$')
+                            && contaVitoria(uid, resource.data, request.resource.data)));
+    }
+
+    // Quem tem a conta Google ligada (a conta anônima que virou Google também), e só no próprio documento.
+    function comGoogle(uid) {
+      return request.auth != null && request.auth.uid == uid
+          && 'google.com' in request.auth.token.firebase.get('identities', {});
+    }
+    function marcaDoRanking(uid, id) {
+      return /databases/$(database)/documents/perfis/$(uid)/ranking/$(id);
+    }
+    // Uma resposta somada ao ranking: o registro existe, a marca dele é nova, e os totais sobem pelo que o registro diz.
+    // A partida sobe junto se a marca dela também é nova.
+    function contaResposta(uid, antes, depois) {
+      let id = depois.ultima;
+      let r = getAfter(/databases/$(database)/documents/perfis/$(uid)/respostas/$(id)).data;
+      let t0 = antes.temas.get(r.tema, {'n': 0, 'a': 0});
+      let t1 = depois.temas.get(r.tema, {});
+      return !exists(marcaDoRanking(uid, id)) && existsAfter(marcaDoRanking(uid, id))
+          && depois.respondidas == antes.respondidas + 1
+          && depois.ms == antes.ms + r.ms
+          && depois.temas.diff(antes.temas).affectedKeys().hasOnly([r.tema])
+          && t1.keys().hasOnly(['n', 'a']) && t1.n == t0.n + 1
+          && ((r.acertou == true && depois.acertos == antes.acertos + 1 && t1.a == t0.a + 1)
+              || (r.acertou == false && depois.acertos == antes.acertos && t1.a == t0.a))
+          && existsAfter(marcaDoRanking(uid, r.partida))
+          && ((depois.partidas == antes.partidas + 1 && !exists(marcaDoRanking(uid, r.partida)))
+              || (depois.partidas == antes.partidas && exists(marcaDoRanking(uid, r.partida))));
+    }
+    function contaVitoria(uid, antes, depois) {
+      let c = depois.ultima_vitoria;
+      let p = get(/databases/$(database)/documents/partidas/$(c)).data;
+      let n = p.rodada.get('fase', 'revelada') == 'revelada' ? p.rodada.n : p.rodada.n - 1;
+      return depois.vitorias == antes.vitorias + 1
+          && !exists(marcaDoRanking(uid, c + '_vitoria')) && existsAfter(marcaDoRanking(uid, c + '_vitoria'))
+          && p.get('modo', 'master') == 'arena' && ('fim' in p) && uid in p.get('vencedores', [])
+          && get(/databases/$(database)/documents/partidas/$(c)/rodadas/$(string(n))).data.jogadores >= 2;
     }
 
     function partidaDe(codigo) {

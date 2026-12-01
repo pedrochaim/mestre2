@@ -160,6 +160,13 @@
     #fim[hidden] { display: none; }
     #fim h2 { font-size: clamp(1.6rem, 6vmin, 4rem); margin: 0; }
     #fim .chips { justify-content: center; font-size: clamp(1.1rem, 3.4vmin, 2.2rem); }
+    /* A classificação final (2026-12-01): quem chegou, com a colocação, e embaixo, menores, os outros, pela casa. */
+    #fim .colocados { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center;
+                      gap: 1vmin 1.6vmin; font-size: clamp(1.1rem, 3.4vmin, 2.2rem); }
+    #fim .colocados .pos { font-weight: 800; color: var(--acento); text-align: right; font-variant-numeric: tabular-nums; }
+    #fim .colocados .ficha { justify-self: start; }
+    #fim .resto { justify-content: center; font-size: clamp(.85rem, 2.2vmin, 1.4rem); }
+    #fim .resto .pos { font-weight: 800; color: var(--suave); margin-right: .2em; }
 
     /* Sequência dos temas (só na tela que comanda): a tira acima do tabuleiro, com a ordem em que os temas são
        perguntados, os 8 e duas posições de tema qualquer, repetida em voltas. A da pergunta em jogo fica marcada, e as
@@ -193,6 +200,7 @@
     .ficha.acertou .estado { color: var(--certo); }
     .ficha.errou .estado { color: var(--errado); }
     .ficha .casa { color: var(--suave); font-size: .85em; }
+    .ficha .casa.chegada { color: var(--acento); font-weight: 800; }
     .ficha .dobro { font-weight: 800; color: var(--cd); font-size: .9em; }
     .removivel { cursor: pointer; }
     .ficha .capataz { font-size: 1.05em; }
@@ -273,7 +281,8 @@
 
       <div id="fim" hidden>
         <h2 id="fim-titulo"></h2>
-        <div id="fim-nomes" class="chips"></div>
+        <div id="fim-nomes" class="colocados"></div>
+        <div id="fim-resto" class="chips resto"></div>
         <p id="fim-duracao" class="suave"></p>
       </div>
     </section>
@@ -323,7 +332,7 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
   import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, getDocs,
-           getDocFromServer, getDocsFromServer, writeBatch, serverTimestamp, increment, Timestamp }
+           getDocFromServer, getDocsFromServer, writeBatch, serverTimestamp, increment, deleteField, Timestamp }
     from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
   import * as L from "./linear.js";
   import * as S from "./arena-suspense.js";
@@ -373,14 +382,39 @@
   }
   const casaVisivel = j => Math.max(0, Math.min(congelado() && pontosAntes.has(j.id) ? pontosAntes.get(j.id) : (j.pontos || 0), L.CHEGADA));
   let tentouFecharEm = 0;     // última tentativa de fechar a rodada, para repetir com calma se der erro
+  let fimPedido = null;       // partida cujo fim, pela saída de um jogador, já foi pedido
 
   const souAnfitriao = () => Boolean(uid) && partida.anfitriao === uid;
   const casaDe = j => Math.max(0, Math.min(j.pontos || 0, L.CHEGADA));
 
+  // Chegada (2026-12-01): quem chega à Chegada sai da corrida e espera, e a partida só acaba quando chegam 3 (com 3
+  // jogadores, 2; com 2, 1: L.chegadasParaAcabar). "chegada" na partida: {id: n}, a rodada da chegada de cada um (n − 0,5
+  // para quem a tela levou à Chegada com a pergunta aberta). Na
+  // tela, a chegada da rodada em suspense (ou ainda em "encerrada") só aparece quando o peão anda.
+  const chegada = () => partida.chegada || {};
+  const chegou = j => typeof chegada()[j.id] === "number";
+  const chegouVisivel = j => chegou(j) && !(congelado() && chegada()[j.id] === partida.rodada?.n);
+  const correndo = () => jogadores.filter(j => !chegou(j));
+  // Quem jogava a rodada n: quem não tinha chegado antes dela.
+  const naRodada = (j, n) => !chegou(j) || chegada()[j.id] >= n;
+  const colocacaoVisivel = () => L.classificacaoDaArena(jogadores.filter(chegouVisivel), chegada(), casaVisivel);
+
+  // A partida acaba se já chegaram jogadores bastantes (mapa: a "chegada" que vai ficar): os campos do fim, com os
+  // vencedores (os 1ºs colocados), ou {} se ela continua. Vale também quando alguém sai e o número de jogadores cai.
+  function fimSePreciso(mapa, jaAcabou = Boolean(partida.fim), inicio = partida.inicio) {
+    const chegaram = jogadores.filter(j => typeof mapa[j.id] === "number");
+    if (jaAcabou || !chegaram.length || chegaram.length < L.chegadasParaAcabar(jogadores.length)) return {};
+    const primeira = Math.min(...chegaram.map(j => mapa[j.id]));
+    const desde = inicio?.toMillis?.() ?? Date.now();
+    return { fim: serverTimestamp(), vencedores: chegaram.filter(j => mapa[j.id] === primeira).map(j => j.id),
+             duracao: Math.max(0, Math.min(604800, Math.round((Date.now() - desde) / 1000))) };
+  }
+
   // Casa do tema (2026-11-24): quem acerta uma pergunta do mesmo tema da casa em que está anda duas casas, menos quem
   // está sozinho na frente de todos (quem empata na frente anda duas). O Início e as casas ★ não têm tema e não contam.
   // Vale a casa de antes da revelação ("casa": casaDe ao revelar; casaVisivel na lista, que no suspense mostra a de antes).
-  const naFrente = (j, casa) => jogadores.every(o => o.id === j.id || casa(o) < casa(j));
+  // Quem já chegou não conta (2026-12-01).
+  const naFrente = (j, casa) => correndo().every(o => o.id === j.id || casa(o) < casa(j));
   const andaDuas = (j, tema, casa = casaDe) => Boolean(tema) && L.temaDaCasa(casa(j), partida.semente) === tema && !naFrente(j, casa);
 
   // ---------------------------------------------------------------- perguntas
@@ -547,6 +581,14 @@
       jogadores = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (souAnfitriao() && partida.capataz && !snap.metadata.fromCache && !jogadores.some(j => j.id === partida.capataz))
         updateDoc(doc(db, "partidas", codigo), { capataz: null }).catch(() => {});
+      // Saiu alguém e, com menos jogadores, os que já chegaram bastam: a partida acaba (2026-12-01).
+      if (souAnfitriao() && !snap.metadata.fromCache && !ocupado) {
+        const acabar = fimSePreciso(chegada());
+        if (acabar.fim && fimPedido !== codigo) {
+          fimPedido = codigo;
+          updateDoc(doc(db, "partidas", codigo), acabar).catch(e => { fimPedido = null; $("erro").textContent = "Erro: " + e.message; });
+        }
+      }
       guardarPontos();
       desenhar();
     }));
@@ -609,9 +651,11 @@
   let resultadoDe = null;  // a rodada cuja animação já começou neste aparelho
   const emResultado = () => telaResultado.visivel;
   function iniciarResultado(r) {
-    if (!codigo || resultadoDe === r.n || !jogadores.length) return;
+    // Só quem jogava a rodada: quem já tinha chegado fica de fora.
+    const jogaram = jogadores.filter(j => naRodada(j, r.n));
+    if (!codigo || resultadoDe === r.n || !jogaram.length) return;
     resultadoDe = r.n;
-    const lista = jogadores.map(j => {
+    const lista = jogaram.map(j => {
       const x = respostas.find(x => x.jogador === j.id), acertou = x?.opcao === r.certa;
       return { nome: j.nome, avatar: j.avatar, cor: corDe(j.tema), acertou, casas: L.casasNaArena(r, j.id, acertou),
                parado: acertou && L.parouNaArena(r, j.id), semResposta: !x };
@@ -708,28 +752,34 @@
       const p = porId.get(r.pergunta);
       const certa = r.opcoes.indexOf(p?.resposta);
       const lidas = (await getDocsFromServer(query(collection(base, "respostas"), where("n", "==", r.n)))).docs.map(d => d.data());
-      const ids = new Set(jogadores.map(j => j.id));
+      // Só quem ainda corre joga a rodada (2026-12-01): quem já chegou não anda, não volta e não conta para o acerto
+      // sozinho, o de todos ou o primeiro colocado.
+      const jaChegou = servidor.chegada || {};
+      const jogam = jogadores.filter(j => typeof jaChegou[j.id] !== "number");
+      const ids = new Set(jogam.map(j => j.id));
       const acertaram = [...new Set(lidas.filter(x => x.opcao === certa && ids.has(x.jogador)).map(x => x.jogador))];
       // Quanto cada um anda (L.andadasDaArena): uma casa por acerto; duas para quem acertou sozinho ou na casa do tema
       // ("rodada.dobro", para os celulares e a lista mostrarem); a casa ★ faz quem está à frente voltar uma
       // ("rodada.recuo"); se todos acertaram, o primeiro colocado (ou os primeiros) não anda ("rodada.todos", os ids
       // deles). O saldo é o que conta, também para chegar.
-      const { todos, dobro, recuo, saldo } = L.andadasDaArena(jogadores.map(j => ({ id: j.id, casa: casaDe(j) })), acertaram, r.tema, partida.semente);
+      const { todos, dobro, recuo, saldo } = L.andadasDaArena(jogam.map(j => ({ id: j.id, casa: casaDe(j) })), acertaram, r.tema, partida.semente);
       const mudar = { "rodada.fase": "revelada", "rodada.certa": certa, "rodada.dobro": dobro, "rodada.recuo": recuo };
       if (todos) mudar["rodada.todos"] = todos;
-      const chegaram = jogadores.filter(j => saldo(j.id) > 0 && (j.pontos || 0) + saldo(j.id) >= L.CHEGADA).map(j => j.id);
+      // Quem chega nesta rodada entra em "chegada"; com chegadas bastantes, a partida acaba no mesmo lote.
+      const chegaram = jogam.filter(j => saldo(j.id) > 0 && (j.pontos || 0) + saldo(j.id) >= L.CHEGADA).map(j => j.id);
       if (chegaram.length && !servidor.fim) {
-        const inicio = servidor.inicio?.toMillis?.() ?? Date.now();
-        Object.assign(mudar, { fim: serverTimestamp(), vencedores: chegaram,
-          duracao: Math.max(0, Math.min(604800, Math.round((Date.now() - inicio) / 1000))) });
+        for (const id of chegaram) mudar[`chegada.${id}`] = r.n;
+        Object.assign(mudar, fimSePreciso({ ...jaChegou, ...Object.fromEntries(chegaram.map(id => [id, r.n])) },
+          Boolean(servidor.fim), servidor.inicio));
       }
       const lote = writeBatch(db);
       lote.update(base, mudar);
-      for (const j of jogadores) if (saldo(j.id)) lote.update(doc(base, "jogadores", j.id), { pontos: increment(saldo(j.id)) });
+      for (const j of jogam) if (saldo(j.id)) lote.update(doc(base, "jogadores", j.id), { pontos: increment(saldo(j.id)) });
       await lote.commit();
       // Histórico da rodada (2026-11-27): a pergunta, a certa e quantos responderam e acertaram, gravado depois do lote
       // (a regra confere com a rodada revelada). É com ele que o celular de cada jogador grava as estatísticas dele
-      // (arena-conta.js); uma falha aqui não atrapalha a partida.
+      // (arena-conta.js); uma falha aqui não atrapalha a partida. Desde 2026-12-01, "jogadores" conta só quem ainda
+      // corria na rodada (quem já chegou não responde).
       const s = servidor.rodada;
       setDoc(doc(base, "rodadas", String(s.n)), { n: s.n, pergunta: s.pergunta, tema: s.tema, subtema: s.subtema ?? null,
         certa, inicio: s.inicio, prazo: s.prazo, jogadores: ids.size, respostas: lidas.filter(x => ids.has(x.jogador)).length,
@@ -751,7 +801,8 @@
   }
 
   // Todos os jogadores já responderam a rodada em jogo?
-  const todosResponderam = () => jogadores.length > 0 && jogadores.every(j => respostas.some(x => x.jogador === j.id));
+  // Quem já chegou não responde mais (2026-12-01).
+  const todosResponderam = () => correndo().length > 0 && correndo().every(j => respostas.some(x => x.jogador === j.id));
 
   // Relógio: a contagem na tela e, na tela que comanda, o fechamento quando todos responderam e a próxima pergunta do
   // modo automático. O fim do prazo não faz nada sozinho (2026-11-23): a contagem é só um aviso, as respostas continuam
@@ -909,7 +960,7 @@
   // ---------------------------------------------------------------- arrastar peões (tela que comanda)
 
   // Solto, o peão vai para a casa mais próxima da trilha (também o Início e a Chegada). Levado à Chegada, o jogador
-  // vence, como no jogo original: a partida acaba.
+  // chega, como se tivesse chegado respondendo.
   let arrasto = null;  // {g, svg, id, x0, y0}
   const pontoSvg = (svg, e) => Object.assign(svg.createSVGPoint(), { x: e.clientX, y: e.clientY })
     .matrixTransform(svg.getScreenCTM().inverse());
@@ -939,10 +990,14 @@
       j.pontos = casa;  // já desenha na casa nova; o retrato do Firestore confirma
       updateDoc(doc(db, "partidas", codigo, "jogadores", id), { pontos: casa })
         .catch(e => ($("erro").textContent = "Erro ao mudar a casa: " + e.message));
-      if (casa >= L.CHEGADA && !partida.fim) {
-        const inicio = partida.inicio?.toMillis?.() ?? Date.now();
-        updateDoc(doc(db, "partidas", codigo), { fim: serverTimestamp(), vencedores: [id],
-          duracao: Math.max(0, Math.min(604800, Math.round((Date.now() - inicio) / 1000))) })
+      // Levado à Chegada, o jogador chega na rodada revelada; com a pergunta aberta, fica com n − 0,5 (chegou depois da
+      // rodada anterior e não joga esta); tirado dela, volta à corrida. Com chegadas bastantes, a partida acaba (2026-12-01; antes, quem era levado
+      // à Chegada vencia na hora).
+      const vai = casa >= L.CHEGADA, estava = chegou(j), r = partida.rodada;
+      if (vai !== estava && !partida.fim) {
+        const mapa = { ...chegada() };
+        if (vai) mapa[id] = !r ? 0 : r.fase === "revelada" ? r.n : r.n - 0.5; else delete mapa[id];
+        updateDoc(doc(db, "partidas", codigo), { [`chegada.${id}`]: vai ? mapa[id] : deleteField(), ...fimSePreciso(mapa) })
           .catch(e => ($("erro").textContent = "Erro: " + e.message));
       }
     }
@@ -1055,17 +1110,20 @@
       }
       return li;
     }));
-    const n = jogadores.filter(j => respostas.some(x => x.jogador === j.id)).length;
+    // Quem já chegou não responde: conta só quem joga a rodada.
+    const jogam = jogadores.filter(j => naRodada(j, r.n));
+    const n = jogam.filter(j => respostas.some(x => x.jogador === j.id)).length;
     $("status").textContent =
-      r.fase === "respondendo" ? (restante(r) > 0 ? `${n} de ${jogadores.length} responderam`
-        : `Tempo esgotado · ${n} de ${jogadores.length} responderam · ainda dá para responder`) :
+      r.fase === "respondendo" ? (restante(r) > 0 ? `${n} de ${jogam.length} responderam`
+        : `Tempo esgotado · ${n} de ${jogam.length} responderam · ainda dá para responder`) :
       r.fase === "encerrada" ? "Conferindo as respostas…" :
       acertaramTexto();
   }
   function acertaramTexto() {
     const r = partida.rodada;
-    const quem = jogadores.filter(j => respostas.some(x => x.jogador === j.id && x.opcao === r.certa));
-    return !quem.length ? "Ninguém acertou." : quem.length === jogadores.length ? "Todos acertaram!"
+    const jogam = jogadores.filter(j => naRodada(j, r.n));
+    const quem = jogam.filter(j => respostas.some(x => x.jogador === j.id && x.opcao === r.certa));
+    return !quem.length ? "Ninguém acertou." : quem.length === jogam.length ? "Todos acertaram!"
       : `Acertaram: ${quem.map(j => j.nome).join(", ")}.`;
   }
 
@@ -1115,11 +1173,15 @@
 
   function desenharJogadores() {
     const r = partida.rodada, fase = emSuspense() ? "encerrada" : r?.fase;
-    const lista = [...jogadores].sort((a, b) => casaVisivel(b) - casaVisivel(a));
+    // Quem já chegou vem primeiro, pela ordem da chegada, com a colocação no lugar da casa (2026-12-01).
+    const pos = new Map(colocacaoVisivel().map(c => [c.j.id, c.pos]));
+    const lista = [...jogadores].sort((a, b) => (pos.get(a.id) ?? 99) - (pos.get(b.id) ?? 99) || casaVisivel(b) - casaVisivel(a));
     $("jogadores").replaceChildren(...(lista.length ? lista.map(j => {
       const x = respostas.find(x => x.jogador === j.id);
+      const fora = r && !naRodada(j, r.n);  // chegou antes desta rodada: não joga
       let estado = "", classe = "";
-      if (fase === "revelada") [estado, classe] = x?.opcao === r.certa
+      if (fora) [estado, classe] = ["", "chegou"];
+      else if (fase === "revelada") [estado, classe] = x?.opcao === r.certa
         ? [L.parouNaArena(r, j.id) ? " +0" : (r.dobro || []).includes(j.id) ? " +2" : " +1", "acertou"] : [x ? " ✗" : " –", "errou"];
       else if (r && x) [estado, classe] = [" ✓", "respondeu"];
       if (fase === "revelada" && (r.recuo || []).includes(j.id)) estado += " −1★";
@@ -1130,7 +1192,8 @@
         ? `<span class="dobro" style="--cd:${cd}" title="Casa de ${esc(r.tema)}: se acertar, anda duas">×2</span>`
         : r && fase !== "revelada" && L.ehEspecial(casaVisivel(j))
         ? `<span class="dobro" style="--cd:var(--texto)" title="Casa ★: se acertar, quem está à frente volta uma casa">★</span>` : "";
-      const f = ficha(j, `${chefe}<span class="estado">${estado}</span>${dobra}<span class="casa">casa ${casaVisivel(j)}</span>`);
+      const onde = pos.has(j.id) ? `<span class="casa chegada">🏁 ${pos.get(j.id)}º</span>` : `<span class="casa">casa ${casaVisivel(j)}</span>`;
+      const f = ficha(j, `${chefe}<span class="estado">${estado}</span>${dobra}${onde}`);
       if (classe) f.classList.add(classe);
       // Quem comanda toca num jogador para torná-lo capataz ou tirá-lo da partida (um celular que saiu).
       if (souAnfitriao()) {
@@ -1173,10 +1236,17 @@
     }));
   }
 
+  // A classificação final: quem chegou, pela ordem da chegada (o 1º, ou os 1ºs, venceram), e os outros, pela casa.
+  // Partidas de antes de 2026-12-01 (sem "chegada") mostram só os vencedores.
   function desenharFim() {
-    const vencedores = jogadores.filter(j => (partida.vencedores || []).includes(j.id));
-    $("fim-titulo").textContent = vencedores.length > 1 ? "🏆 Empate!" : "🏆 Vitória!";
-    $("fim-nomes").replaceChildren(...vencedores.map(j => ficha(j)));
+    const classif = partida.chegada ? L.classificacaoDaArena(jogadores, chegada(), casaDe)
+      : jogadores.filter(j => (partida.vencedores || []).includes(j.id)).map(j => ({ j, pos: 1, chegou: true }));
+    const primeiros = classif.filter(c => c.chegou && c.pos === 1).length;
+    $("fim-titulo").textContent = primeiros > 1 ? "🏆 Empate no 1º lugar!" : "🏁 Fim de partida";
+    $("fim-nomes").replaceChildren(...classif.filter(c => c.chegou).flatMap(c =>
+      [el("span", { className: "pos", textContent: c.pos === 1 ? "🏆 1º" : `${c.pos}º` }), ficha(c.j)]));
+    $("fim-resto").replaceChildren(...classif.filter(c => !c.chegou).map(c =>
+      ficha(c.j, `<span class="casa">${c.pos}º · casa ${casaDe(c.j)}</span>`)));
     const d = partida.duracao;
     $("fim-duracao").textContent = Number.isInteger(d) ? `Partida de ${Math.floor(d / 60)} min ${d % 60} s, em ${partida.rodada?.n || 0} perguntas.` : "";
   }

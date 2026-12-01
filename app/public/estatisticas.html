@@ -41,6 +41,7 @@
              font-variant-numeric: tabular-nums; }
     .num span { color: var(--suave); font-size: .85rem; }
     .num small { display: block; color: var(--suave); font-size: .8rem; margin-top: .15rem; }
+    .num .medalhas { font-size: .9rem; color: var(--texto); } .num .medalhas span { white-space: nowrap; }
 
     /* Por tema: a etiqueta na cor do tema, a barra de acertos e os números */
     .tema { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem .8rem; padding: .55rem 0;
@@ -66,7 +67,7 @@
 </head>
 <body>
 <main>
-  <p><a href="./">← Mestre2</a> · <a href="jogar.html">Entrar numa partida</a></p>
+  <p><a href="./">← Mestre2</a> · <a href="ranking.html">Ranking</a> · <a href="jogar.html">Entrar numa partida</a></p>
   <h1>Minhas estatísticas</h1>
   <p class="suave" style="margin:0">As perguntas que você respondeu nas partidas da Arena.</p>
   <div id="conta" class="cartao conta"></div>
@@ -82,6 +83,7 @@
 
   <div id="conteudo" hidden>
     <div id="resumo"></div>
+    <p id="no-ranking" class="suave" hidden></p>
     <h2>Por tema</h2>
     <div id="temas" class="cartao" style="padding:.3rem 1rem"></div>
     <h2>Partidas</h2>
@@ -94,7 +96,8 @@
 <script type="module">
   import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
   import { db, entrarAnonimo, CORES, $, el, esc } from "./arena-comum.js";
-  import { montarConta, lerRegistros } from "./arena-conta.js";
+  import { conta, aoMudarConta, montarConta, lerRegistros } from "./arena-conta.js";
+  import { sincronizarRanking, lerRanking, ordenarRanking } from "./arena-ranking.js";
 
   const inteiro = n => n.toLocaleString("pt-BR");
   const pct = (a, n) => n ? Math.round(100 * a / n) : 0;
@@ -114,7 +117,7 @@
     $("erro").textContent = "";
     try {
       const regs = await lerRegistros(uid);
-      // Uma leitura por partida, para saber quando foi e quem venceu.
+      // Uma leitura por partida, para saber quando foi, quem venceu e em que lugar o jogador chegou.
       const porPartida = new Map();
       for (const r of regs) {
         const p = porPartida.get(r.partida) || { codigo: r.partida, n: 0, a: 0, ultima: null };
@@ -127,11 +130,12 @@
           const s = await getDoc(doc(db, "partidas", p.codigo));
           const d = s.data() || {};
           return { ...p, quando: d.inicio || d.criada_em || p.ultima, fim: Boolean(d.fim),
-                   venceu: (d.vencedores || []).includes(uid) };
-        } catch { return { ...p, quando: p.ultima, fim: false, venceu: false }; }
+                   venceu: (d.vencedores || []).includes(uid), lugar: lugarNaPartida(d) };
+        } catch { return { ...p, quando: p.ultima, fim: false, venceu: false, lugar: null }; }
       }));
       if (minha !== vez) return;
       desenhar(regs, partidas);
+      mostrarRanking(regs, minha);
     } catch (e) {
       if (minha !== vez) return;
       $("erro").textContent = "Não consegui ler as estatísticas: " + (e.code || e.message);
@@ -139,12 +143,47 @@
     $("carregando").hidden = true;
   }
 
+  // A posição no ranking geral (arena-ranking.js), só com a conta Google, depois de pôr em dia o que faltou somar.
+  async function mostrarRanking(regs, minha) {
+    const p = $("no-ranking");
+    p.hidden = true;
+    if (!conta()?.google || !regs.length) return;
+    try {
+      await sincronizarRanking(uid, { registros: regs });
+      const ordem = ordenarRanking(await lerRanking());
+      const eu = ordem.find(j => j.id === uid);
+      if (minha !== vez || !eu) return;
+      p.innerHTML = `Ranking geral: <strong style="color:var(--texto)">${eu.posicao}º</strong> de ${ordem.length}.
+        <a href="ranking.html">Ver o ranking</a>`;
+      p.hidden = false;
+    } catch (e) { console.warn("Ranking:", e.code || e); }
+  }
+
+  // O lugar do jogador numa partida terminada (2026-12-01): a partida da Arena acaba quando chega o 3º colocado, e
+  // "chegada" ({uid: n}) guarda a rodada em que cada um chegou; o lugar é 1 + quantos chegaram antes (quem chega junto
+  // empata). Os vencedores são o 1º lugar. Partidas de antes, sem "chegada", só têm os vencedores; sem lugar, null.
+  function lugarNaPartida(d) {
+    if ((d.vencedores || []).includes(uid)) return 1;
+    const n = d.chegada?.[uid];
+    if (!d.fim || typeof n !== "number") return null;
+    return 1 + Object.values(d.chegada).filter(x => x < n).length;
+  }
+  const MEDALHAS = { 1: "🏆", 2: "🥈", 3: "🥉" };
+
   function desenhar(regs, partidas) {
     $("vazio").hidden = regs.length > 0;
     $("conteudo").hidden = regs.length === 0;
     if (!regs.length) return;
     const acertos = regs.filter(r => r.acertou).length;
     const vitorias = partidas.filter(p => p.venceu).length;
+    const segundosLugares = partidas.filter(p => !p.venceu && p.lugar === 2).length;
+    const terceirosLugares = partidas.filter(p => !p.venceu && p.lugar === 3).length;
+    // O quadro de medalhas: vitórias, 2º e 3º lugares, com as três contagens (também os zeros) quando há algum pódio.
+    const vezes = (n, palavra) => `${inteiro(n)} ${n === 1 ? palavra : palavra + "s"}`;
+    const podios = vitorias + segundosLugares + terceirosLugares === 0 ? "" :
+      `<span class="medalhas" title="${vezes(vitorias, "vitória")}, ${vezes(segundosLugares, "vez")} em 2º lugar, ${vezes(terceirosLugares, "vez")} em 3º lugar">`
+      + [["🏆", vitorias], ["🥈", segundosLugares], ["🥉", terceirosLugares]].map(([m, n]) => `<span>${m} ${inteiro(n)}</span>`).join(" · ")
+      + "</span>";
     const tempo = mediana(regs.map(r => r.ms).filter(ms => typeof ms === "number" && ms >= 0));
     const numero = (valor, rotulo, extra = "") =>
       el("div", { className: "num", innerHTML: `<b>${valor}</b><span>${rotulo}</span>${extra ? `<small>${extra}</small>` : ""}` });
@@ -152,7 +191,7 @@
       numero(inteiro(regs.length), regs.length === 1 ? "pergunta respondida" : "perguntas respondidas"),
       numero(`${pct(acertos, regs.length)}%`, "de acertos", `${inteiro(acertos)} de ${inteiro(regs.length)}`),
       numero(inteiro(partidas.length), partidas.length === 1 ? "partida" : "partidas",
-        vitorias ? `🏆 ${inteiro(vitorias)} ${vitorias === 1 ? "vitória" : "vitórias"}` : "nenhuma vitória ainda"),
+        podios || "nenhum pódio ainda"),
       numero(tempo === null ? "—" : segundos(tempo), "tempo típico de resposta", "a mediana"),
     );
 
@@ -175,7 +214,8 @@
     // Partidas, da mais recente para a mais antiga.
     partidas.sort((x, y) => (y.quando?.toMillis?.() || 0) - (x.quando?.toMillis?.() || 0));
     $("partidas").replaceChildren(...partidas.map(p => {
-      const situacao = p.venceu ? "🏆 venceu" : p.fim ? "terminou" : "em andamento";
+      const situacao = p.venceu ? "🏆 venceu" : p.lugar === 2 || p.lugar === 3 ? `${MEDALHAS[p.lugar]} ${p.lugar}º lugar`
+        : p.fim ? "terminou" : "em andamento";
       return el("div", { className: "partida", innerHTML:
         `<span class="data">${esc(dia(p.quando))}</span>
          <span><span class="codigo">${esc(p.codigo)}</span> <span class="suave">· ${situacao}</span></span>
@@ -192,6 +232,9 @@
       return;
     }
     montarConta($("conta"), { linkEstatisticas: false, aoTrocar: c => { uid = c.uid; carregar(); } });
+    // Ligou a conta Google aqui (o uid não muda): lê de novo, agora com o ranking.
+    let google = conta()?.google;
+    aoMudarConta(c => { if (c.google !== google) { google = c.google; carregar(); } });
     carregar();
   })();
 </script>

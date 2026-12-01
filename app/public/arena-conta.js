@@ -75,7 +75,7 @@ export function montarConta(caixa, { aoTrocar = () => {}, linkEstatisticas = tru
     if (!c) return caixa.replaceChildren();
     const texto = c.google
       ? `Conta Google: <strong>${esc(c.nome || c.email)}</strong>${c.nome && c.email ? ` <span class="suave">· ${esc(c.email)}</span>` : ""}`
-      : "Sem conta, suas estatísticas ficam só neste aparelho. Com a conta Google, você as vê em qualquer aparelho.";
+      : "Sem conta, suas estatísticas ficam só neste aparelho. Com a conta Google, você as vê em qualquer aparelho e entra no ranking geral.";
     const botao = el("button", { type: "button", textContent: c.google ? "Sair da conta" : "Entrar com Google", disabled: ocupado });
     if (!c.google) botao.className = "google";
     botao.onclick = async () => {
@@ -86,7 +86,8 @@ export function montarConta(caixa, { aoTrocar = () => {}, linkEstatisticas = tru
       ocupado = false; desenhar();
     };
     const partes = [el("p", { className: "conta-texto", innerHTML: texto }), botao];
-    if (linkEstatisticas) partes.push(el("a", { href: "estatisticas.html", className: "conta-link", textContent: "Minhas estatísticas" }));
+    if (linkEstatisticas) partes.push(el("a", { href: "estatisticas.html", className: "conta-link", textContent: "Minhas estatísticas" }),
+                                      el("a", { href: "ranking.html", className: "conta-link", textContent: "Ranking" }));
     if (erro) partes.push(el("p", { className: "erro", textContent: erro }));
     else if (!c.google && navegadorEmbutido())
       partes.push(el("p", { className: "suave", textContent: "Para entrar com o Google, abra esta página no Chrome ou no Safari." }));
@@ -116,8 +117,8 @@ const ms = t => t.seconds * 1000 + Math.floor(t.nanoseconds / 1e6);
 
 // Enquanto o celular está na partida: junta as minhas respostas e o histórico das rodadas reveladas e grava o registro
 // de cada uma que ainda falta, também das rodadas que o celular perdeu (com a tela apagada, por exemplo). Devolve a
-// função que para de ouvir.
-export function registrarRespostas(codigo, uid) {
+// função que para de ouvir. "aoGravar(registro)" é chamado a cada registro gravado (o ranking, em arena-ranking.js).
+export function registrarRespostas(codigo, uid, aoGravar = () => {}) {
   const minhas = new Map(), rodadas = new Map(), feitas = new Set();
   let carregadas = false, ativo = true;
   const tentar = () => {
@@ -126,10 +127,11 @@ export function registrarRespostas(codigo, uid) {
       const r = rodadas.get(n);
       if (feitas.has(n) || !r) continue;
       feitas.add(n);
-      setDoc(doc(db, "perfis", uid, "respostas", `${codigo}_${n}`), {
-        partida: codigo, n, pergunta: r.pergunta, tema: r.tema, subtema: r.subtema ?? null, opcao: x.opcao,
-        acertou: x.opcao === r.certa, ms: ms(x.em) - ms(r.inicio), em: serverTimestamp(),
-      }).catch(e => console.warn("Estatísticas: o registro da rodada", n, "não foi gravado:", e.code || e));
+      const registro = { partida: codigo, n, pergunta: r.pergunta, tema: r.tema, subtema: r.subtema ?? null, opcao: x.opcao,
+                         acertou: x.opcao === r.certa, ms: ms(x.em) - ms(r.inicio) };
+      setDoc(doc(db, "perfis", uid, "respostas", `${codigo}_${n}`), { ...registro, em: serverTimestamp() })
+        .then(() => aoGravar(registro))
+        .catch(e => console.warn("Estatísticas: o registro da rodada", n, "não foi gravado:", e.code || e));
     }
   };
   getDocs(query(collection(db, "perfis", uid, "respostas"), where("partida", "==", codigo)))

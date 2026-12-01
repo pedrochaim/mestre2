@@ -100,6 +100,23 @@ export const parouNaArena = (r, id) => r.todos === true || (Array.isArray(r.todo
 export const casasNaArena = (r, id, acertou) =>
   (acertou && !parouNaArena(r, id) ? ((r.dobro || []).includes(id) ? 2 : 1) : 0) - ((r.recuo || []).includes(id) ? 1 : 0);
 
+// Modo Arena, o fim (2026-12-01): a partida não acaba quando o primeiro chega à Chegada, e sim quando chega o 3º
+// colocado; com 3 jogadores, o 2º; com 2 (ou 1), o 1º. Quem chegou sai da corrida e espera o fim, parado na Chegada.
+// "chegada", na partida, é {id: n}, a rodada em que cada um chegou; quem chega na mesma rodada empata.
+export const chegadasParaAcabar = jogadores => Math.max(1, Math.min(3, jogadores - 1));
+
+// A classificação: quem chegou, pela rodada da chegada; depois, os outros, pela casa (casaDe). Empates dividem a
+// posição. Devolve [{j, pos, chegou}], do 1º ao último.
+export function classificacaoDaArena(jogadores, chegada, casaDe) {
+  const n = j => chegada?.[j.id];
+  const chegaram = jogadores.filter(j => typeof n(j) === "number").sort((a, b) => n(a) - n(b));
+  const outros = jogadores.filter(j => typeof n(j) !== "number").sort((a, b) => casaDe(b) - casaDe(a));
+  return [
+    ...chegaram.map(j => ({ j, chegou: true, pos: 1 + chegaram.filter(o => n(o) < n(j)).length })),
+    ...outros.map(j => ({ j, chegou: false, pos: 1 + chegaram.length + outros.filter(o => casaDe(o) > casaDe(j)).length })),
+  ];
+}
+
 // ---------------------------------------------------------------- casas do modo Pokémon
 
 // A trilha antiga do Linear: 60 casas, com o Início na casa 0 e a Chegada na 59, e as especiais a cada 7 casas.

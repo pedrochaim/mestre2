@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@600&display=swap" rel="stylesheet">
+  <title>Mestre2 · Ranking</title>
+  <style>
+    /* Ranking geral da Arena (2026-11-30): os documentos públicos ranking/{uid} (arena-ranking.js), só das contas Google,
+       com o último nick usado numa partida. Pódio com os três primeiros e, embaixo, a tabela com todos (proposta 2,
+       escolhida pelo usuário em 2026-12-01); identidade Metrô, como estatisticas.html. */
+    :root { color-scheme: dark;
+            --fundo: #000; --texto: #F4F4F2; --suave: #A0A4AB; --linha: #2A2D33; --cartao: #101114;
+            --acento: #FFD100; --errado: #FF6B57; --ouro: #FFD100; --prata: #E6E6E1; --bronze: #C8894A;
+            --fonte: "Overpass", system-ui, sans-serif; --mono: "Overpass Mono", ui-monospace, monospace; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--fundo); color: var(--texto); font: 17px/1.45 var(--fonte); }
+    main { max-width: 640px; margin: 0 auto; padding: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    h1 { font-size: 1.4rem; margin: .5rem 0 .2rem; }
+    a { color: var(--acento); }
+    button { font: inherit; color: inherit; background: var(--cartao); border: 1px solid var(--linha); border-radius: 10px;
+             padding: .6rem 1rem; cursor: pointer; }
+    .suave { color: var(--suave); font-size: .9rem; }
+    .erro { color: var(--errado); }
+    .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 1rem; margin: 1rem 0; }
+    .conta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding: .8rem 1rem; }
+    .conta .conta-texto { flex: 1 1 100%; margin: 0; font-size: .92rem; }
+    .conta button.google { background: var(--texto); border-color: var(--texto); color: #000; font-weight: 700; }
+    .conta .erro, .conta .suave { flex: 1 1 100%; margin: 0; font-size: .85rem; }
+
+    /* O pódio: o 1º no meio, o 2º à esquerda, o 3º à direita, apoiados na tabela logo abaixo. */
+    .podio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px;
+             margin: 1.4rem 4px 0; }
+    .degrau { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; min-width: 0; }
+    .degrau .bola { width: 52px; height: 52px; font-size: 1rem; margin-bottom: 4px; }
+    .degrau.d1 .bola { width: 68px; height: 68px; font-size: 1.2rem; }
+    .degrau.eu .bola { box-shadow: 0 0 0 3px var(--fundo), 0 0 0 5px var(--acento); }
+    .degrau .nome { font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; max-width: 100%; }
+    .degrau .acertos { font: 600 1.1rem var(--mono); color: var(--acento); line-height: 1.2; }
+    .degrau .acertos small { font: 600 .75rem var(--fonte); color: var(--suave); }
+    .degrau .pct { font: 600 .85rem var(--mono); color: var(--suave); }
+    .bloco { width: 100%; margin-top: 6px; border-radius: 8px 8px 0 0; color: #000; font: 600 1.7rem var(--mono);
+             display: grid; place-items: start center; padding-top: 6px; }
+    .d1 .bloco { height: 96px; } .d2 .bloco { height: 68px; } .d3 .bloco { height: 48px; }
+    .m1 { background: var(--ouro); } .m2 { background: var(--prata); } .m3 { background: var(--bronze); }
+    .podio + .cartao { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+    @media (min-width: 560px) {
+      .degrau .bola { width: 64px; height: 64px; } .degrau.d1 .bola { width: 84px; height: 84px; }
+      .d1 .bloco { height: 116px; } .d2 .bloco { height: 84px; } .d3 .bloco { height: 60px; }
+    }
+    .voce { font: 800 .68rem/1.5 var(--fonte); background: var(--acento); color: #000; border-radius: 4px; padding: 0 4px;
+            margin-left: 5px; vertical-align: 2px; white-space: nowrap; }
+
+    /* A tabela, com todos: posição, jogador (avatar e nick), acertos, porcentagem, partidas, vitórias e tempo médio. */
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { font-size: .78rem; font-weight: 700; color: var(--suave); text-align: right; padding: .3rem .4rem; white-space: nowrap; }
+    th:nth-child(2) { text-align: left; }
+    td { padding: .45rem .4rem; border-top: 1px solid var(--linha); text-align: right; font-family: var(--mono); font-size: .95rem;
+         white-space: nowrap; }
+    td.pos { color: var(--suave); width: 2.2em; }
+    td.jogador { text-align: left; font-family: var(--fonte); font-weight: 700; white-space: normal; width: 100%; }
+    td.jogador span.quem { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+    td.jogador .nome { overflow-wrap: anywhere; }
+    .curto { display: none; }
+    td.jogador .sub { display: none; font: 400 .78rem/1.3 var(--fonte); color: var(--suave); }
+    td.jogador .sub .sep { margin: 0 .35em; }
+    td.acertos { font-weight: 600; color: var(--texto); }
+    td.pos .med { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; color: #000;
+                  font-weight: 600; }
+    tr.eu td { background: color-mix(in srgb, var(--acento) 12%, transparent); }
+    tr.eu td.pos { box-shadow: inset 3px 0 0 var(--acento); }
+    .bola { width: 2.2rem; height: 2.2rem; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800;
+            font-size: .8rem; flex: none; }
+    .bola svg { width: 100%; height: 100%; display: block; }
+    /* No celular estreito, partidas e tempo saem das colunas e vão para baixo do nick. */
+    @media (max-width: 430px) {
+      .larga, .longo { display: none; } .curto { display: inline; } td { font-size: .88rem; padding-inline: .25rem; }
+      td.jogador .sub { display: block; }
+    }
+    .vazio { text-align: center; padding: 2rem 1rem; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="./">← Mestre2</a> · <a href="estatisticas.html">Minhas estatísticas</a> · <a href="jogar.html">Entrar numa partida</a></p>
+  <h1>Ranking geral</h1>
+  <p class="suave" style="margin:0">Os jogadores da Arena com conta Google, pelo total de acertos. O nome é o último usado
+    numa partida.</p>
+  <div id="conta" class="cartao conta"></div>
+
+  <p id="carregando" class="suave">Carregando…</p>
+  <p id="erro" class="erro"></p>
+
+  <div id="vazio" class="cartao vazio" hidden>
+    <p style="margin:0 0 .4rem;font-weight:700">Ninguém no ranking ainda.</p>
+    <p class="suave" style="margin:0">Entre com a conta Google no celular e jogue uma partida da Arena.</p>
+  </div>
+
+  <div id="conteudo" hidden>
+    <!-- O pódio repete o começo da tabela, que tem tudo: o leitor de tela pula o pódio. -->
+    <div id="podio" class="podio" aria-hidden="true"></div>
+    <div class="cartao" style="padding:.4rem .6rem;overflow-x:auto">
+      <table>
+        <thead><tr><th>#</th><th>Jogador</th><th>Acertos</th><th>%</th><th class="larga">Partidas</th><th><span class="longo">Vitórias</span><span class="curto" title="Vitórias">Vit.</span></th>
+          <th class="larga" title="Tempo médio por resposta">Tempo</th></tr></thead>
+        <tbody id="linhas"></tbody>
+      </table>
+    </div>
+    <p class="suave">% é a porcentagem de acertos, e o tempo (no celular, ao lado das partidas) é a média por resposta. No empate de acertos, vale a maior
+      porcentagem e depois o menor tempo médio. Contam as
+      perguntas respondidas desde 27 de novembro de 2026, também as de antes de ligar a conta Google no mesmo aparelho.
+      Vitória só conta em partida com 2 jogadores ou mais.</p>
+  </div>
+</main>
+
+<script type="module">
+  import { entrarAnonimo, $, el, esc, corDe, iniciais } from "./arena-comum.js";
+  import { avatarDoJogador, avatarValido, personalizadosProntos } from "./arena-avatares.js";
+  import { conta, aoMudarConta, montarConta } from "./arena-conta.js";
+  import { sincronizarRanking, lerRanking, ordenarRanking } from "./arena-ranking.js";
+
+  const inteiro = n => n.toLocaleString("pt-BR");
+  const pct = (a, n) => n ? Math.round(100 * a / n) : 0;
+  const plural = (n, palavra) => `${inteiro(n)}\u00a0${palavra}${n === 1 ? "" : "s"}`;
+  const tempo = j => j.respondidas
+    ? (j.ms / j.respondidas / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "\u00a0s"
+    : "–";
+  let uid = null, vez = 0, lista = [];
+
+  function bola(j) {
+    const nome = j.nome || "?";
+    if (avatarValido(j.avatar)) return `<span class="bola">${avatarDoJogador(j.avatar, corDe(j.tema), nome)}</span>`;
+    const [c, ct] = corDe(j.tema);
+    return `<span class="bola" style="background:${c};color:${ct}">${esc(iniciais(nome))}</span>`;
+  }
+
+  const nome = j => `${esc(j.nome || "?")}${j.id === uid ? '<span class="voce">você</span>' : ""}`;
+
+  // Um degrau do pódio (k = 1, 2 ou 3, a altura); a cor do bloco segue a posição, que pode ser dividida no empate.
+  function degrau(j, k) {
+    if (!j) return "<div></div>";
+    return `<div class="degrau d${k}${j.id === uid ? " eu" : ""}">${bola(j)}
+      <span class="nome">${nome(j)}</span>
+      <span class="acertos">${inteiro(j.acertos)}<small> ${j.acertos === 1 ? "acerto" : "acertos"}</small></span>
+      <span class="pct">${pct(j.acertos, j.respondidas)}%</span>
+      <div class="bloco m${j.posicao}">${j.posicao}</div></div>`;
+  }
+
+  function desenhar() {
+    $("vazio").hidden = lista.length > 0;
+    $("conteudo").hidden = lista.length === 0;
+    const ordem = ordenarRanking(lista);
+    $("podio").innerHTML = degrau(ordem[1], 2) + degrau(ordem[0], 1) + degrau(ordem[2], 3);
+    $("linhas").replaceChildren(...ordem.map(j => {
+      const tr = el("tr");
+      if (j.id === uid) tr.classList.add("eu");
+      const pos = j.posicao <= 3 ? `<span class="med m${j.posicao}">${j.posicao}</span>` : j.posicao;
+      tr.innerHTML = `<td class="pos">${pos}</td>
+        <td class="jogador"><span class="quem">${bola(j)}<span><span class="nome">${nome(j)}</span>
+          <span class="sub">${plural(j.partidas || 0, "partida")}<span class="sep">·</span>${tempo(j)}</span></span></span></td>
+        <td class="acertos">${inteiro(j.acertos)}</td>
+        <td>${pct(j.acertos, j.respondidas)}%</td>
+        <td class="larga">${inteiro(j.partidas || 0)}</td>
+        <td>${inteiro(j.vitorias || 0)}</td>
+        <td class="larga">${tempo(j)}</td>`;
+      return tr;
+    }));
+  }
+
+  async function carregar() {
+    const minha = ++vez;
+    $("carregando").hidden = false;
+    $("erro").textContent = "";
+    try {
+      // Antes de ler, o jogador com a conta Google põe o próprio ranking em dia (o que faltou somar no celular).
+      if (conta()?.google) await sincronizarRanking(uid);
+      const lidos = await lerRanking();
+      if (minha !== vez) return;
+      lista = lidos;
+      desenhar();
+    } catch (e) {
+      if (minha !== vez) return;
+      $("erro").textContent = "Não consegui ler o ranking: " + (e.code || e.message);
+    }
+    $("carregando").hidden = true;
+  }
+
+  (async () => {
+    try {
+      uid = await entrarAnonimo();
+    } catch (e) {
+      $("carregando").hidden = true;
+      $("erro").textContent = "Não consegui conectar: " + e.message;
+      return;
+    }
+    // Ao ligar a conta Google aqui (o uid não muda) ou trocar de conta, sincroniza e lê de novo.
+    let google = conta()?.google;
+    montarConta($("conta"), { linkEstatisticas: false, aoTrocar: c => { uid = c.uid; google = c.google; carregar(); } });
+    aoMudarConta(c => { if (c.google !== google) { google = c.google; carregar(); } });
+    personalizadosProntos.then(() => lista.length && desenhar());
+    carregar();
+  })();
+</script>
+</body>
+</html>
