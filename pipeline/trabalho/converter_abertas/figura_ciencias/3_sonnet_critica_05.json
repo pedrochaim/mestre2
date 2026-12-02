@@ -1,0 +1,380 @@
+{
+  "ids": [
+    "q21742",
+    "q21743",
+    "q21744",
+    "q00865",
+    "q03773",
+    "q05301",
+    "q06214",
+    "q14061",
+    "q14064",
+    "q14067",
+    "q14068",
+    "q14073",
+    "q14075",
+    "q14076",
+    "q15037",
+    "q20708",
+    "q20711",
+    "q20745",
+    "q02112",
+    "q02118",
+    "q03582",
+    "q14042",
+    "q14071",
+    "q14072",
+    "q15039"
+  ],
+  "distratores": [
+    [
+      "Fonógrafo",
+      "Pianola",
+      "Caixa de música"
+    ],
+    [
+      "Carrinho de bebê",
+      "Carrinho de compras",
+      "Carroça"
+    ],
+    [
+      "Colheitadeira",
+      "Ceifadeira",
+      "Semeadeira"
+    ],
+    [
+      "Tesla",
+      "Weber",
+      "Oersted"
+    ],
+    [
+      "Hans Hahn",
+      "Karl Menger",
+      "Emil Artin"
+    ],
+    [
+      "Felix Klein",
+      "Hermann Minkowski",
+      "Hermann Weyl"
+    ],
+    [
+      "Carl Friedrich Gauss",
+      "Richard Dedekind",
+      "Karl Weierstrass"
+    ],
+    [
+      "Tapete de Sierpinski",
+      "Curva de Koch",
+      "Conjunto de Cantor"
+    ],
+    [
+      "Tetraedro de Sierpinski",
+      "Cubo de Jerusalém",
+      "Poeira de Cantor"
+    ],
+    [
+      "Quadrado latino",
+      "Sudoku",
+      "Tabuada de multiplicação"
+    ],
+    [
+      "Paquímetro",
+      "Esquadro",
+      "Transferidor"
+    ],
+    [
+      "Atrator de Rössler",
+      "Atrator de Hénon",
+      "Conjunto de Mandelbrot"
+    ],
+    [
+      "Gráfico de barras",
+      "Gráfico de linhas",
+      "Gráfico de dispersão"
+    ],
+    [
+      "Octaedro",
+      "Dodecaedro",
+      "Tetraedro"
+    ],
+    [
+      "Jogo de cartas",
+      "Jogo de dominó",
+      "Jogo de xadrez"
+    ],
+    [
+      "Cone",
+      "Prisma triangular",
+      "Octaedro"
+    ],
+    [
+      "Gráfico de pizza",
+      "Gráfico de dispersão",
+      "Gráfico de linhas"
+    ],
+    [
+      "Sophus Lie",
+      "Ludwig Sylow",
+      "Carl Anton Bjerknes"
+    ],
+    [
+      "Torre de transmissão",
+      "Painel solar",
+      "Turbina hidráulica"
+    ],
+    [
+      "Fogão solar",
+      "Antena parabólica",
+      "Pluviômetro"
+    ],
+    [
+      "Roda-gigante",
+      "Moinho de vento",
+      "Roda de fiar"
+    ],
+    [
+      "Desertificação",
+      "Assoreamento",
+      "Eutrofização"
+    ],
+    [
+      "Erupção vulcânica",
+      "Derramamento de petróleo",
+      "Chuva ácida"
+    ],
+    [
+      "Maré vermelha",
+      "Eutrofização",
+      "Poluição por plástico"
+    ],
+    [
+      "Onshore (em terra)",
+      "Lacustre (em lago)",
+      "Alpino (em montanha)"
+    ]
+  ],
+  "avaliacoes": [
+    {
+      "indice": 1,
+      "decisao": "aprovar",
+      "motivo": "Fonógrafo, pianola e caixa de música são aparelhos distintos e parecidos; nenhum também correto.",
+      "distratores": []
+    },
+    {
+      "indice": 2,
+      "decisao": "trocar",
+      "motivo": "Carrinho de bebê e carroça não se parecem com a imagem; troco por veículos de carga de roda.",
+      "distratores": [
+        "Carrinho de compras",
+        "Carrinho de plataforma",
+        "Carrinho de bagagem"
+      ]
+    },
+    {
+      "indice": 3,
+      "decisao": "aprovar",
+      "motivo": "Outras máquinas agrícolas distintas do trator, plausíveis e nenhuma também correta.",
+      "distratores": []
+    },
+    {
+      "indice": 4,
+      "decisao": "trocar",
+      "motivo": "Weber também é unidade magnética (fluxo) de nome alemão; Tesla e Oersted são ok, troco Weber.",
+      "distratores": [
+        "Tesla",
+        "Oersted",
+        "Maxwell"
+      ]
+    },
+    {
+      "indice": 5,
+      "decisao": "trocar",
+      "motivo": "Artin é austríaco mas atuou na Alemanha/EUA; Menger e Hahn são do mesmo círculo; troco por lógicos austríacos de retrato similar.",
+      "distratores": [
+        "Hans Hahn",
+        "Karl Menger",
+        "Alfred Tarski"
+      ]
+    },
+    {
+      "indice": 6,
+      "decisao": "aprovar",
+      "motivo": "Klein, Minkowski e Weyl são matemáticos alemães distintos; a semelhança da foto não os torna corretos.",
+      "distratores": []
+    },
+    {
+      "indice": 7,
+      "decisao": "aprovar",
+      "motivo": "Gauss, Dedekind e Weierstrass são alemães do século XIX distintos de Riemann; nenhum também correto.",
+      "distratores": []
+    },
+    {
+      "indice": 8,
+      "decisao": "aprovar",
+      "motivo": "Tapete de Sierpinski, curva de Koch e conjunto de Cantor são fractais clássicos plausíveis e distintos.",
+      "distratores": []
+    },
+    {
+      "indice": 9,
+      "decisao": "trocar",
+      "motivo": "Cubo de Jerusalém é parecido e Esponja de Menger tem outros nomes; poeira de Cantor e tetraedro destoam; troco por fractais 3D similares.",
+      "distratores": [
+        "Cubo de Jerusalém",
+        "Esponja de Sierpinski",
+        "Pirâmide de Sierpinski"
+      ]
+    },
+    {
+      "indice": 10,
+      "decisao": "trocar",
+      "motivo": "Sudoku e tabuada destoam de um quadrado mágico; troco por arranjos numéricos quadrados.",
+      "distratores": [
+        "Quadrado latino",
+        "Matriz identidade",
+        "Triângulo de Pascal"
+      ]
+    },
+    {
+      "indice": 11,
+      "decisao": "trocar",
+      "motivo": "Paquímetro não se parece com a régua; troco por instrumento reto de medida.",
+      "distratores": [
+        "Esquadro",
+        "Transferidor",
+        "Fita métrica"
+      ]
+    },
+    {
+      "indice": 12,
+      "decisao": "trocar",
+      "motivo": "Conjunto de Mandelbrot destoa de uma curva; troco por outro atrator estranho.",
+      "distratores": [
+        "Atrator de Rössler",
+        "Atrator de Hénon",
+        "Atrator de Chua"
+      ]
+    },
+    {
+      "indice": 13,
+      "decisao": "trocar",
+      "motivo": "Gráficos de barras, linhas e dispersão não se parecem com um círculo; troco por gráficos circulares.",
+      "distratores": [
+        "Gráfico de rosca",
+        "Gráfico de radar",
+        "Gráfico de barras"
+      ]
+    },
+    {
+      "indice": 14,
+      "decisao": "aprovar",
+      "motivo": "Outros sólidos de Platão, plausíveis e distintos do icosaedro.",
+      "distratores": []
+    },
+    {
+      "indice": 15,
+      "decisao": "trocar",
+      "motivo": "Jogo de cartas também usa dados poliédricos segundo a fonte; troco por jogos que não usam.",
+      "distratores": [
+        "Jogo de dominó",
+        "Jogo de xadrez",
+        "Jogo de damas"
+      ]
+    },
+    {
+      "indice": 16,
+      "decisao": "trocar",
+      "motivo": "Octaedro tem forma bem próxima de duas pirâmides, mas prisma e cone destoam; troco por sólidos piramidais parecidos.",
+      "distratores": [
+        "Cone",
+        "Tetraedro",
+        "Prisma triangular"
+      ]
+    },
+    {
+      "indice": 17,
+      "decisao": "trocar",
+      "motivo": "Pizza, dispersão e linhas não se parecem com barras adjacentes; troco por gráficos de barras.",
+      "distratores": [
+        "Gráfico de barras",
+        "Gráfico de colunas",
+        "Gráfico de área"
+      ]
+    },
+    {
+      "indice": 18,
+      "decisao": "aprovar",
+      "motivo": "Lie, Sylow e Bjerknes são noruegueses distintos; pergunta pede reconhecer o rosto.",
+      "distratores": []
+    },
+    {
+      "indice": 19,
+      "decisao": "trocar",
+      "motivo": "Torre de transmissão e painel solar não se parecem; troco por equipamentos altos de pás ou mastro.",
+      "distratores": [
+        "Torre de transmissão",
+        "Cata-vento de bomba",
+        "Torre de telecomunicações"
+      ]
+    },
+    {
+      "indice": 20,
+      "decisao": "trocar",
+      "motivo": "Fogão solar e antena parabólica podem aparecer como painéis; troco por superfícies planas azuis.",
+      "distratores": [
+        "Coletor solar térmico",
+        "Antena parabólica",
+        "Pluviômetro"
+      ]
+    },
+    {
+      "indice": 21,
+      "decisao": "trocar",
+      "motivo": "Roda-gigante e moinho de vento destoam; troco por rodas mecânicas parecidas.",
+      "distratores": [
+        "Roda de fiar",
+        "Roda de oleiro",
+        "Turbina hidráulica"
+      ]
+    },
+    {
+      "indice": 22,
+      "decisao": "trocar",
+      "motivo": "Desertificação é consequência possível e assoreamento/eutrofização destoam de foto aérea; troco por processos terrestres visíveis.",
+      "distratores": [
+        "Queimada",
+        "Erosão do solo",
+        "Mineração a céu aberto"
+      ]
+    },
+    {
+      "indice": 23,
+      "decisao": "trocar",
+      "motivo": "Erupção, petróleo e chuva ácida destoam de floresta em chamas; troco por desastres visualmente próximos.",
+      "distratores": [
+        "Erupção vulcânica",
+        "Queima de lixo",
+        "Fumaça de indústria"
+      ]
+    },
+    {
+      "indice": 24,
+      "decisao": "trocar",
+      "motivo": "Poluição por plástico e maré vermelha destoam de recife branco; troco por ameaças a recifes parecidas.",
+      "distratores": [
+        "Morte de corais por doença",
+        "Maré vermelha",
+        "Eutrofização"
+      ]
+    },
+    {
+      "indice": 25,
+      "decisao": "trocar",
+      "motivo": "Lacustre é viável e visualmente confundível com mar; Alpino destoa; troco por localizações.",
+      "distratores": [
+        "Onshore (em terra)",
+        "Costeiro (na praia)",
+        "Flutuante (em lago)"
+      ]
+    }
+  ]
+}
